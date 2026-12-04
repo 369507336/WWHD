@@ -410,6 +410,21 @@ void tab_picture() {
         help(tx.aoHelp);
     }
     {
+        // (hd-textures, local test branch) HD 2D art: upscaled HUD, menus, map and fonts from sdmc:/switch/wwhd/hd2d;
+        // off by default, greyed out while the folder holds no replacements. Saved as switchHd2d
+        const int files = gfxsw::hd2d_pack_files();
+        bool on;
+        if (check(lbl("HD 2D art", "hd2d").c_str(), gfxsw::hd2d(), &on, files > 0)) {
+            gfxsw::set_hd2d(on);
+            hostui::post([on] { hostui::set(kKeyHd2d, on ? "1" : "0"); });
+        }
+        if (files > 0)
+            help("Sharper HUD, menus, map and text: the upscaled pictures in switch/wwhd/hd2d on the SD card replace the "
+                 "game's own as they are loaded.");
+        else
+            help("Needs an HD 2D art pack in switch/wwhd/hd2d on the SD card (none found).");
+    }
+    {
         // (local) Night mode: a warm tint with less blue light for night sessions; also in the + Shortcuts popup
         bool on;
         if (check(lbl("Night mode:", "night").c_str(), gfxsw::night_mode(), &on)) {

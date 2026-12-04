@@ -341,6 +341,7 @@ void apply_at_start() {
         if (hostui::get(kKeyNightStrength, v) && !v.empty()) gfxsw::set_night_strength(atoi(v.c_str()));  // (local)
         if (hostui::get(kKeyNightMode, v) && !v.empty()) gfxsw::set_night_mode(v == "1");
         if (hostui::get(kKeyBloom, v) && !v.empty()) gfxsw::set_bloom(v == "1");
+        if (hostui::get(kKeyHd2d, v) && v == "1") gfxsw::set_hd2d(true);  // (hd-textures; stays off without a pack)
         if (hostui::get(kKeyDistanceBlur, v) && !v.empty()) gfxsw::set_distance_blur(v == "1");
         if (hostui::get(kKeyShaderWait, v) && !v.empty()) shader_wait::set_mode(atoi(v.c_str()));
     }

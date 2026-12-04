@@ -36,6 +36,7 @@
 #include "gx2/gx2.h"
 #include "gfx/switch_renderer.h"
 #include "gx2_texture_regs.h"
+#include "hd2d.h"
 #include "runtime.h"
 #include "surf_internal.h"
 
@@ -478,6 +479,15 @@ void depth_changed(const Surface* s) {
 // ---------------------------------------------------------------- images
 // the deko3d format of a view in the other format of an sRGB twin pair (srgb_twins: RGBA8 only)
 DkImageFormat srgb_twin_format(DkImageFormat f) {
+    switch (f) {  // (hd-textures) an HD 2D art replacement of an RGBA8 texture may be BC1, BC3 or BC7
+    case DkImageFormat_RGBA_BC1: return DkImageFormat_RGBA_BC1_sRGB;
+    case DkImageFormat_RGBA_BC1_sRGB: return DkImageFormat_RGBA_BC1;
+    case DkImageFormat_RGBA_BC3: return DkImageFormat_RGBA_BC3_sRGB;
+    case DkImageFormat_RGBA_BC3_sRGB: return DkImageFormat_RGBA_BC3;
+    case DkImageFormat_RGBA_BC7_Unorm: return DkImageFormat_RGBA_BC7_Unorm_sRGB;
+    case DkImageFormat_RGBA_BC7_Unorm_sRGB: return DkImageFormat_RGBA_BC7_Unorm;
+    default: break;
+    }
     return f == DkImageFormat_RGBA8_Unorm_sRGB ? DkImageFormat_RGBA8_Unorm : DkImageFormat_RGBA8_Unorm_sRGB;
 }
 
@@ -631,6 +641,7 @@ void destroy_surface_image(Surface* s) {
     before_write(s);
     free_image(s->img);
     free_image(s->twin);
+    s->hdKey = 0;
 }
 
 uint32_t sampled_view_id(Surface* s, const uint32_t* texWords) {
@@ -676,7 +687,7 @@ uint32_t sampled_view_id(Surface* s, const uint32_t* texWords) {
     DkImageView v;
     dkImageViewDefaults(&v, &s->img.image);
     v.type = type;
-    if (srgbView) v.format = srgb_twin_format(s->fmt.image);
+    if (srgbView) v.format = srgb_twin_format(s->img.format);  // (hd-textures: the image's own format)
     if (!s->fmt.depth)
         for (int i = 0; i < 4; i++) v.swizzle[i] = map[sel[i] & 7];
     const uint32_t id = image_descriptor_alloc();
@@ -701,28 +712,164 @@ void target_view(Surface* s, uint32_t level, uint32_t layer, DkImageView* out, b
 }
 
 // ---------------------------------------------------------------- uploads
+// (hd-textures) HD 2D art (hd2d.h): a 2D texture whose level-0 key has a replacement gets an image of the
+// replacement's size, format and mips instead of the guest's; it goes back to the guest's size when the option is
+// turned off or the guest data changes to something without one
+namespace {
+// textures that may be replaced: sampled 2D color textures at the guest size (no render targets, arrays, depth)
+bool hd_eligible(const Surface* s) {
+    return !s->renderTarget && !s->isDepth && !s->fmt.depth && s->fmt.kind == FormatInfo::FLOAT &&
+           s->dim == (uint32_t)Latte::E_DIM::DIM_2D && s->slices == 1 && s->scale == 1.0f && s->fmt.image != DkImageFormat_None;
+}
+
+void make_hd_image(Surface* s, SurfaceImage& img, const hd2d::Image& im, DkImageFormat format) {
+    FormatInfo f = s->fmt;
+    f.image = format;
+    f.compressed = im.compressed;
+    img.type = DkImageType_2D;
+    img.pw = im.w;
+    img.ph = im.h;
+    img.layers = 1;
+    DkImageLayoutMaker m;
+    dkImageLayoutMakerDefaults(&m, R.device);
+    m.type = DkImageType_2D;
+    m.flags = image_flags(f, DkImageType_2D, false);
+    m.format = format;
+    m.dimensions[0] = im.w;
+    m.dimensions[1] = im.h;
+    m.dimensions[2] = 1;
+    m.mipLevels = uint32_t(im.levels.size());
+    image_tile_size_fix(m, im.compressed ? (im.h + 3) / 4 : im.h);
+    img.flags = m.flags;
+    img.format = m.format;
+    dkImageLayoutInitialize(&img.layout, &m);
+    const uint64_t size = dkImageLayoutGetSize(&img.layout);
+    if (size >= (1ull << 31)) throw std::runtime_error("[hd2d] replacement too large for the image heap");
+    img.mem = image_alloc(uint32_t(size), dkImageLayoutGetAlignment(&img.layout));
+    dkImageInitialize(&img.image, &img.layout, img.mem.block, img.mem.offset);
+    img.valid = true;
+    DkImageView v;
+    dkImageViewDefaults(&v, &img.image);
+    v.type = DkImageType_2D;
+    img.imageId = image_descriptor_alloc();
+    image_descriptor_write(img.imageId, v);
+}
+
+// the replacement's image in place of s's, every level uploaded; false: the image could not be made (s unchanged)
+bool apply_hd(Surface* s, const hd2d::Image& im, uint64_t key) {
+    const DkImageFormat format = s->fmt.srgb && im.srgb != DkImageFormat_None ? im.srgb : im.unorm;
+    SurfaceImage hd;
+    try {
+        make_hd_image(s, hd, im, format);
+    } catch (const std::exception& e) {
+        static int logged = 0;
+        if (logged++ < 10) LOG("[hd2d] %016llx: no image (%s): the original stays", (unsigned long long)key, e.what());
+        return false;
+    }
+    before_write(s);
+    forget_state();
+    SurfaceImage old = std::move(s->img);
+    s->img = std::move(hd);
+    free_image(old);
+    free_image(s->twin);
+    upload_begin(s);
+    {
+        GpuWork work("upload");
+        for (uint32_t level = 0; level < im.levels.size(); ++level) {
+            const hd2d::Level& L = im.levels[level];
+            const Staging st = staging_alloc(uint32_t(L.bytes));
+            memcpy(st.cpu, im.data.data() + L.offset, L.bytes);
+            DkImageView v = transfer_view(s->img, level);
+            const DkCopyBuf src = {st.gpu, uint32_t(L.rowBytes), uint32_t(L.rowBytes * L.rows)};
+            const DkImageRect rect = {0, 0, 0, L.w, L.h, 1};
+            dkCmdBufCopyBufferToImage(R.cmd, &src, &v, &rect, 0);
+            R.perf.uploadBytes += L.bytes;
+        }
+    }
+    upload_end();
+    depth_changed(s);
+    note_write(s);
+    s->hdKey = key;
+    R.surfaceEpoch++;  // views and lookups cached by the draws
+    R.textureEpoch++;
+    hd2d::hit(key, s->width, s->height, s->format, im);
+    return true;
+}
+
+// back to an image at the guest size (its data uploaded by the caller); false: no image (the heap full)
+bool restore_guest_image(Surface* s) {
+    SurfaceImage guest;
+    try {
+        make_image(s, guest, s->width, s->height);
+    } catch (const std::exception& e) {
+        LOG("[hd2d] cannot go back to the original image: %s", e.what());
+        return false;
+    }
+    before_write(s);
+    forget_state();
+    SurfaceImage old = std::move(s->img);
+    s->img = std::move(guest);
+    free_image(old);
+    s->hdKey = 0;
+    R.surfaceEpoch++;
+    R.textureEpoch++;
+    return true;
+}
+}  // namespace
+
 void upload_surface(Surface* s) {
     if (!s || !s->img.valid || s->gpuWritten) return;
-    if (s->lastCheckedFrame == R.frame) return;
+    // (hd-textures) checked again at once: a replacement finished loading, or the option changed
+    bool hdCheck = false;
+    if (s->hdWait && hd2d::settled(s->hdWait)) hdCheck = true;
+    if (const uint32_t ep = hd2d::epoch(); s->hdEpoch != ep) {
+        s->hdEpoch = ep;
+        hdCheck = hdCheck || (hd_eligible(s) && (s->hdKey || hd2d::on()));
+    }
+    if (s->lastCheckedFrame == R.frame && !hdCheck) return;
     s->lastCheckedFrame = R.frame;
     // Textures the game changes without GX2Invalidate are found by sampling: every frame for one that
     // changed in the last 64 frames, else every 4th frame. Invalidated ones (dirty) are checked fully
     // at once, and every texture fully every 256 frames. The schedule is staggered by a hash of the
     // address (gfx/gl: staggering by address bits made many come due in the same frame).
     const uint64_t phase = R.frame + ((uint32_t(s->addr) * 0x9E3779B1u) >> 20);
-    bool full = s->dirty || !s->dataSize || (phase & 255) == 0;
+    bool full = s->dirty || !s->dataSize || (phase & 255) == 0 || hdCheck;
     if (!full && R.frame - s->changedFrame >= 64 && (phase & 3) != 0) return;
     ScopedTime timer{R.perf.uploadNs};
     uint64_t sparse = sparse_hash(s);
     if (!full && sparse == s->sparseHash) return;
     auto& g = layout(s);
     const uint32_t levels = s->mipAddr ? s->mips : 1;
-    uint64_t hash = 1469598103934665603ull;
+    uint64_t hash = 1469598103934665603ull, key0 = 0;
     for (uint32_t level = 0; level < levels; ++level) {
         if (!level) s->dataSize = uint32_t(g.info[level].surfSize);
-        hash = (hash ^ fnv(mem::ptr(g.address[level]), size_t(g.info[level].surfSize))) * 1099511628211ull;
+        const uint64_t lh = fnv(mem::ptr(g.address[level]), size_t(g.info[level].surfSize));
+        if (!level) key0 = lh;  // (hd-textures) the HD 2D art key: level 0's hash (hd2d.h)
+        hash = (hash ^ lh) * 1099511628211ull;
     }
     s->sparseHash = sparse;
+    if ((hd2d::on() || s->hdKey) && hd_eligible(s)) {
+        std::shared_ptr<const hd2d::Image> im;
+        const hd2d::Look look = hd2d::lookup(key0, im);
+        if (look == hd2d::Look::Ready) {
+            s->hdWait = 0;
+            if (s->hdKey == key0 && !s->dirty && hash == s->contentHash) return;  // (showing it already)
+            if (apply_hd(s, *im, key0)) {
+                s->contentHash = hash;
+                s->dirty = false;
+                s->changedFrame = R.frame;
+                return;
+            }
+        } else {
+            s->hdWait = look == hd2d::Look::Pending ? key0 : 0;
+            if (look == hd2d::Look::None && hd2d::on() && s->mips == 1) hd2d::miss(key0, s->width, s->height, s->format, s->mips);
+        }
+        // the guest's data from here on: an HD image goes back to the guest size first
+        if (s->hdKey) {
+            if (!restore_guest_image(s)) return;
+            s->dirty = true;
+        }
+    }
     if (!s->dirty && hash == s->contentHash) return;
     R.perf.uploads++;
     gx2::late_diag_upload(s->addr, s->width, s->height, s->format);  // (local, diagnostic) WWHD_LATE_READ_DIAG
@@ -1256,6 +1403,7 @@ size_t evict_surface(Surface* s) {
     for (auto& [key, id] : s->img.views) image_descriptor_free_later(id);
     image_free_now(s->img.mem);
     s->img = SurfaceImage{};
+    s->hdKey = 0;  // (hd-textures) remade at the guest size when it comes back
     s->evicted = true;
     // the next upload reads the guest data in full
     s->dirty = true;

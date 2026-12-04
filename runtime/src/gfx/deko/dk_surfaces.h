@@ -166,6 +166,10 @@ struct Surface {
     // or clear rendered it); 0: none
     uint64_t syncRead = 0, syncWrite = 0;
     bool writebackPending = false;  // a CPU-read surface written since the last guest_writeback
+    // (hd-textures) HD 2D art (hd2d.h): the key of the replacement its image holds (0: the guest's own data at the
+    // guest size), a key whose replacement is still loading, and the option's epoch it was last checked with
+    uint64_t hdKey = 0, hdWait = 0;
+    uint32_t hdEpoch = 0;
     FormatInfo fmt;
     std::shared_ptr<GuestLayout> guest;
 };
