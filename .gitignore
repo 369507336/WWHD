@@ -56,3 +56,32 @@ headstart.bin
 
 # local working files (patches, drafts, prebuilt zips)
 /docs/Claude outputs/
+
+# HD art upscaling: the tooling lives in a private repo, its work folder outside this one (..\upscale\).
+# Never in git, in case anything lands here: the folder, texture dumps, upscaled images, models, packs,
+# review pages, and the game's own texture and archive formats.
+upscale/
+hd2d/
+texdump/
+dump/
+dumps/
+packs/
+models/
+review/
+*.dds
+*.ktx
+*.ktx2
+*.astc
+*.gtx
+*.bflim
+*.bntx
+*.bfres
+*.szs
+*.sarc
+*.pth
+*.onnx
+*.safetensors
+*.param
+# a built game (contains the game's translated code)
+*.nro
+*.nsp
