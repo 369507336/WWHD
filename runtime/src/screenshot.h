@@ -51,6 +51,10 @@ std::string dir();  // (created when a screenshot is taken)
 // on the way out (main thread): wait (up to 10 s) for the screenshots taken to be written; the
 // render thread keeps running meanwhile (Vulkan reads them back at its swaps)
 void finish();
+// (Switch, quit to the loader) the writer thread ends and is waited for up to timeout_ms; queued work is dropped (call
+// finish() first). true: no writer thread left. Why: the loader parks a thread left behind, inside the process the next
+// program runs in, waiting on this program's condition variable (backend.cpp quit_to_loader)
+bool stop(int timeout_ms);
 std::string last_file();  // the newest screenshot written ("" none yet)
 
 // The picture of the next frame shown, in memory, for the world editor's tool clients (editor/mcp.h):

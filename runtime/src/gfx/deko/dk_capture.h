@@ -64,6 +64,9 @@ void capture_present(const DkImage& window, uint32_t ww, uint32_t wh, const Pres
 // (local) backend.cpp init, after memory_init: the readback block captures, screenshots and lockstep hashes share,
 // made once (16 MiB of heap + 256 KiB) and kept for the session; without it they are not written (logged)
 void capture_init();
+// (quit to the loader, after the render thread ended) the capture's PNG writer ends and is waited for up to timeout_ms;
+// files still queued are not written. true: no writer thread left
+bool capture_stop(int timeout_ms);
 // any thread: the frame of the last capture whose files are all written or failed (0: none yet)
 uint64_t capture_done_frame();
 

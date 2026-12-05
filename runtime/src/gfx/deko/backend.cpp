@@ -10,6 +10,7 @@ extern "C" char* fake_heap_end;  // libnx: the end of the heap malloc grows into
 
 #include "dk.h"
 #include "dk_capture.h"
+#include "../../screenshot.h"  // (local, quit to hbmenu) its writer stopped at the quit
 #include "dk_draw.h"
 #include "render_prof.h"
 #include "dk_shaders.h"
@@ -2576,6 +2577,19 @@ bool quit_to_loader(bool park_render = true) {
     // them for good and unmaps their stacks itself) and releases the ones that ended. Pausing them here, or
     // unmapping their stacks, made its own steps fail (ounce-hbloader clean_main.cpp unloadImage)
     LOG("[quit] render thread parked, GPU idle; releasing the GPU, audio and services");
+    // (local, quit to hbmenu) the two PNG writers (the screenshots' and the full capture's) waited for too, now that the
+    // render thread, which hands them their work, has ended, and before the memory blocks a screenshot reads from go.
+    // Left behind, each stayed parked by the loader waiting on its condition variable in this program's memory, which
+    // the next program reuses: a later session's first capture then died where it hands its pictures to the writer
+    // (the capture crash parked 1 Dec: each crash came after a debug restart from a session that had captured, 2026-12-05)
+    {
+        const bool ended = screenshot::stop(5000);
+        LOG("[quit] screenshot writer: %s", ended ? "no thread left" : "STILL RUNNING after 5 s");
+    }
+    {
+        const bool ended = capture_stop(5000);
+        LOG("[quit] capture writer: %s", ended ? "no thread left" : "STILL RUNNING after 5 s");
+    }
     // from here each step is written straight to the log file (log_crash_write), so a log that ends early shows
     // the step that failed
     char line[160];

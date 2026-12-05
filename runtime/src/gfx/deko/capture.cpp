@@ -426,6 +426,8 @@ uint64_t g_filesStart = 0;  // now_ns() when the capture began (the render threa
 bool g_filesFinal = false;
 bool g_workerStarted = false;
 Thread g_worker;
+bool g_workerStop = false;              // (quit) under g_jobMutex: the writer ends at its next wait
+std::atomic<bool> g_workerEnded{false};  // its last step
 // Data bytes the writer may have queued. The render thread never waits for the writer: a file that does not
 // fit is dropped with a log line (the console has ~1.4 GiB of heap left after the setup; RGBA conversions of
 // the worker come on top of this).
@@ -449,7 +451,8 @@ void worker_main(void*) {
         Job job;
         {
             std::unique_lock<std::mutex> lk(g_jobMutex);
-            g_jobCv.wait(lk, [] { return !g_jobs.empty(); });
+            g_jobCv.wait(lk, [] { return g_workerStop || !g_jobs.empty(); });
+            if (g_workerStop) break;  // (the quit: files still queued are not written)
             job = std::move(g_jobs.front());
             g_jobs.pop_front();
         }
@@ -480,11 +483,16 @@ void worker_main(void*) {
             }
         }
     }
+    g_workerEnded.store(true, std::memory_order_release);
 }
 
 // false: dropped (no writer, or its queue full)
 bool queue_job(Job&& job) {
     if (!g_workerStarted) {
+        {
+            std::lock_guard<std::mutex> lk(g_jobMutex);
+            if (g_workerStop) return false;  // (quitting: no new writer)
+        }
         // priority 0x3B (the game's own; an application may not go lower, shaders_dk.cpp), cores 0 and 2 (worker_main)
         const Result rc = threadCreate(&g_worker, worker_main, nullptr, nullptr, 256u << 10, 0x3B, 0);
         if (R_FAILED(rc) || R_FAILED(threadStart(&g_worker))) {
@@ -970,6 +978,22 @@ void capture_present(const DkImage& window, uint32_t ww, uint32_t wh, const Pres
 uint64_t capture_done_frame() { return g_doneFrame.load(std::memory_order_acquire); }
 
 // ---------------------------------------------------------------- lockstep frame hashes (lockstep.h)
+bool capture_stop(int timeout_ms) {
+    {
+        std::lock_guard<std::mutex> lk(g_jobMutex);
+        g_workerStop = true;
+    }
+    g_jobCv.notify_all();
+    if (!g_workerStarted) return true;  // (the render thread, its only starter, has ended by now)
+    for (int waited = 0; !g_workerEnded.load(std::memory_order_acquire) && waited < timeout_ms; waited += 10)
+        svcSleepThread(10'000'000);
+    if (!g_workerEnded.load(std::memory_order_acquire)) return false;
+    threadWaitForExit(&g_worker);
+    threadClose(&g_worker);
+    g_workerStarted = false;
+    return true;
+}
+
 void capture_init() {
     // (local) the readback block for the whole session: a capture, a screenshot or a lockstep hash no longer makes
     // or frees one (16 MiB of heap + 256 KiB of command memory kept)

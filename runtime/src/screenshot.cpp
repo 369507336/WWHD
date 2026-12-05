@@ -51,6 +51,9 @@ std::deque<Job>& g_jobs = *new std::deque<Job>;
 std::condition_variable& g_cv = *new std::condition_variable;
 std::condition_variable& g_cv_done = *new std::condition_variable;
 bool g_worker = false;
+bool g_stop = false;                              // (quit) under g_mu: the writer ends at its next wait
+std::thread& g_workerThread = *new std::thread;   // (quit) joined by stop()
+std::atomic<bool> g_workerEnded{false};
 constexpr size_t kMaxQueued = 6;  // pictures waiting to be encoded (about 25 MB each at 2x 16:9)
 
 std::vector<uint64_t> scripted_frames() {
@@ -128,7 +131,8 @@ void worker() {
         Job j;
         {
             std::unique_lock<std::mutex> lk(g_mu);
-            g_cv.wait(lk, [] { return !g_jobs.empty(); });
+            g_cv.wait(lk, [] { return g_stop || !g_jobs.empty(); });
+            if (g_stop) break;  // (the quit: what is still queued is dropped; finish() waited for the screenshots)
             j = std::move(g_jobs.front());
             g_jobs.pop_front();
         }
@@ -171,6 +175,7 @@ void worker() {
             if (j.tv) ss::notice("Screenshot could not be saved (" + dir() + ")");
         }
     }
+    g_workerEnded.store(true, std::memory_order_release);
 }
 
 // a file name not in use: WindWakerHD_YYYY-MM-DD_HH-MM-SS[_n]
@@ -222,6 +227,22 @@ void finish() {
     LOG("[screenshot] waiting for %zu screenshot(s) to be written", g_reserved.size());
     if (!g_cv_done.wait_for(lk, std::chrono::seconds(10), [] { return g_reserved.empty(); }))
         LOG("[screenshot] gave up waiting: %zu not written", g_reserved.size());
+}
+
+bool stop(int timeout_ms) {
+    bool started;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        g_stop = true;
+        started = g_worker;
+    }
+    g_cv.notify_all();
+    if (!started) return true;
+    for (int waited = 0; !g_workerEnded.load(std::memory_order_acquire) && waited < timeout_ms; waited += 10)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (!g_workerEnded.load(std::memory_order_acquire)) return false;
+    if (g_workerThread.joinable()) g_workerThread.join();
+    return true;
 }
 
 std::string last_file() {
@@ -355,7 +376,8 @@ void write_async(const std::string& path, uint32_t width, uint32_t height, size_
                  std::shared_ptr<const void> owner, uint64_t frame, bool tv, bool bgra) {
     std::lock_guard<std::mutex> lk(g_mu);
     if (!g_worker) {
-        std::thread(worker).detach();
+        if (g_stop) return;  // (quitting: no new writer)
+        g_workerThread = std::thread(worker);
         g_worker = true;
     }
     if (is_capture(path)) {
