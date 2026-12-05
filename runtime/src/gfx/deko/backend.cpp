@@ -2546,6 +2546,14 @@ bool quit_to_loader(bool park_render = true) {
         const bool ended = update_notice::stop(3000);
         LOG("[quit] update check: %s", ended ? "no thread left" : "STILL RUNNING after 3 s");
     }
+    // (hd-textures) the HD 2D art loader's thread waited for too: left behind, it stayed parked waiting on a condition
+    // variable in this program's memory, which the next program reuses (a debug restart with HD 2D art on crashed the
+    // next start, 2026-12-05). Before the guest threads end: the render thread may still ask for a replacement (none
+    // is queued from here on)
+    {
+        const bool ended = hd2d::stop(2000);
+        LOG("[quit] HD 2D art loader: %s", ended ? "no thread left" : "STILL RUNNING after 2 s");
+    }
     // (stage 2) the loader parks at most 32 threads a program leaves running over the whole session and ends the
     // process past that, so no thread is left running: first each guest thread (and the alarm and AX frame service
     // threads) ends itself (threads.cpp quit_guest_threads) while the render thread still serves them (a game thread

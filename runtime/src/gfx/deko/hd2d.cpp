@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -251,7 +252,10 @@ struct Loader {
     std::unordered_map<uint64_t, Entry> cache;
     size_t bytes = 0;
     bool started = false;
+    bool stop = false;  // (quit) the thread ends at its next wait
+    std::thread thread;
 } L;
+std::atomic<bool> g_loaderEnded{false};  // set as the loader thread's last step
 
 void loader_main() {
     for (;;) {
@@ -259,7 +263,8 @@ void loader_main() {
         bool isDds;
         {
             std::unique_lock<std::mutex> lk(L.m);
-            L.cv.wait(lk, [] { return !L.queue.empty(); });
+            L.cv.wait(lk, [] { return L.stop || !L.queue.empty(); });
+            if (L.stop) break;
             rq = L.queue.front();
             L.queue.pop_front();
             if (rq.epoch != g_epoch.load()) continue;  // (the option changed: the queue was emptied, a late one)
@@ -306,6 +311,7 @@ void loader_main() {
             L.cache.erase(it);
         }
     }
+    g_loaderEnded.store(true, std::memory_order_release);
 }
 
 // the log, each key once
@@ -346,6 +352,7 @@ uint32_t epoch() { return g_epoch.load(std::memory_order_relaxed); }
 Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
     if (!mode()) return Look::None;
     std::lock_guard<std::mutex> lk(L.m);
+    if (L.stop) return Look::None;  // (quitting: no new work, no new thread)
     const int m = mode();  // (read again under the lock: set_hd2d changes it, the epoch and the cache together)
     if (!m || !pack_of(m).files.count(key)) return Look::None;
     if (auto it = L.cache.find(key); it != L.cache.end()) {
@@ -357,12 +364,30 @@ Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
     if (L.pending.insert(key).second) {
         if (!L.started) {
             L.started = true;
-            std::thread(loader_main).detach();  // (waits on its queue for the rest of the session)
+            L.thread = std::thread(loader_main);  // (waits on its queue until stop() at the quit)
         }
         L.queue.push_back({key, g_epoch.load(), m});
         L.cv.notify_one();
     }
     return Look::Pending;
+}
+
+bool stop(int timeout_ms) {
+    bool started;
+    {
+        std::lock_guard<std::mutex> lk(L.m);
+        L.stop = true;
+        L.queue.clear();
+        started = L.started;
+    }
+    L.cv.notify_all();
+    if (!started) return true;
+    // (a file being read is finished first: at most a few MiB from the SD card)
+    for (int waited = 0; !g_loaderEnded.load(std::memory_order_acquire) && waited < timeout_ms; waited += 10)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (!g_loaderEnded.load(std::memory_order_acquire)) return false;
+    if (L.thread.joinable()) L.thread.join();  // (it has returned: the join only collects it)
+    return true;
 }
 
 bool settled(uint64_t key) {

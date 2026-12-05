@@ -47,6 +47,11 @@ void refuse(uint64_t key, uint32_t gw, uint32_t gh, size_t bytes, const char* wh
 void shown(size_t bytes);
 void dropped(size_t bytes);
 bool active();         // on, or a replacement still shown
+// (quit to the loader) the loader thread ends: it is told to stop, finishes the file it is reading, and is waited for
+// up to timeout_ms. true: no loader thread left (or none was started). From then on lookup() returns None.
+// Why: kaiHEN's loader parks a thread a program leaves behind, inside the process the next program runs in; this one
+// waited on a condition variable in the old program's memory (the crash on the debug restart, 5 Dec 2026)
+bool stop(int timeout_ms);
 std::string status();  // one line: mode, replacements shown and their memory, peak, fallbacks, loader cache
 // the log of hits and misses (each key once, capped); fmt: the guest's GX2 format
 void hit(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, const Image& im);
