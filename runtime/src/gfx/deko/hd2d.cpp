@@ -1,4 +1,5 @@
-// (hd-textures, local test branch) HD 2D art: the pack folder, the loader thread and the hit/miss log (hd2d.h).
+// (hd-textures, local test branch) HD 2D art: the pack folders, the loader thread, the memory budget and the hit/miss
+// log (hd2d.h).
 // surfaces.cpp upload_surface asks lookup() with each 2D texture's level-0 key and uploads a Ready image instead.
 #include "hd2d.h"
 
@@ -8,6 +9,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <list>
@@ -31,23 +33,28 @@
 namespace gfxdk::hd2d {
 namespace {
 
-const char* const kDir = "sdmc:/switch/wwhd/hd2d";
 constexpr size_t kCacheBytes = size_t(96) << 20;  // decoded images kept in CPU memory (re-uploads after eviction)
-constexpr int kLogHits = 300, kLogMisses = 400;
+constexpr size_t kSpareBytes = size_t(256) << 20;  // heap that must stay free after a replacement's image
+constexpr int kLogHits = 300, kLogMisses = 400, kLogFallbacks = 100;
 
-std::atomic<bool> g_on{false};
+std::atomic<int> g_mode{0};
 std::atomic<uint32_t> g_epoch{1};
 
 struct Pack {
+    int scale = 0;
+    std::string dir;
     std::once_flag scanned;
     std::unordered_map<uint64_t, bool> files;  // key -> .dds (else .png)
-} g_pack;
+} g_packs[2]{{2, "sdmc:/switch/wwhd/hd2d/2x"}, {4, "sdmc:/switch/wwhd/hd2d/4x"}};
 
-void scan() {
-    std::call_once(g_pack.scanned, [] {
+Pack& pack_of(int scale) { return g_packs[scale == 4 ? 1 : 0]; }
+
+void scan(Pack& pk) {
+    std::call_once(pk.scanned, [&pk] {
+        const char* kDir = pk.dir.c_str();
         DIR* d = opendir(kDir);
         if (!d) {
-            LOG("[hd2d] no pack folder (%s): HD 2D art unavailable", kDir);
+            LOG("[hd2d] no %dx pack (%s)", pk.scale, kDir);
             return;
         }
         size_t png = 0, dds = 0, other = 0;
@@ -67,12 +74,12 @@ void scan() {
                 other++;
                 continue;
             }
-            auto it = g_pack.files.find(key);
-            if (it == g_pack.files.end() || isDds) g_pack.files[key] = isDds;  // (both: the DDS)
+            auto it = pk.files.find(key);
+            if (it == pk.files.end() || isDds) pk.files[key] = isDds;  // (both: the DDS)
             (isDds ? dds : png)++;
         }
         closedir(d);
-        LOG("[hd2d] pack %s: %zu replacements (%zu PNG, %zu DDS; %zu other files ignored)", kDir, g_pack.files.size(), png,
+        LOG("[hd2d] %dx pack %s: %zu replacements (%zu PNG, %zu DDS; %zu other files ignored)", pk.scale, kDir, pk.files.size(), png,
             dds, other);
     });
 }
@@ -225,10 +232,16 @@ bool decode_dds(const std::vector<uint8_t>& f, Image& im, std::string& why) {
 }
 
 // ---------------------------------------------------------------- the loader thread and the cache
+// every request carries the epoch it was made in: a result for an older one (the option changed meanwhile) is dropped
+struct Request {
+    uint64_t key;
+    uint32_t epoch;
+    int scale;
+};
 struct Loader {
     std::mutex m;
     std::condition_variable cv;
-    std::deque<uint64_t> queue;
+    std::deque<Request> queue;
     std::unordered_set<uint64_t> pending, failed;
     std::list<uint64_t> lru;  // most recent first
     struct Entry {
@@ -242,28 +255,40 @@ struct Loader {
 
 void loader_main() {
     for (;;) {
-        uint64_t key;
+        Request rq;
         bool isDds;
         {
             std::unique_lock<std::mutex> lk(L.m);
             L.cv.wait(lk, [] { return !L.queue.empty(); });
-            key = L.queue.front();
+            rq = L.queue.front();
             L.queue.pop_front();
-            isDds = g_pack.files[key];
+            if (rq.epoch != g_epoch.load()) continue;  // (the option changed: the queue was emptied, a late one)
+            auto it = pack_of(rq.scale).files.find(rq.key);
+            isDds = it != pack_of(rq.scale).files.end() && it->second;
         }
-        char name[64];
-        snprintf(name, sizeof name, "%s/%016llx.%s", kDir, (unsigned long long)key, isDds ? "dds" : "png");
+        const uint64_t key = rq.key;
+        char name[96];
+        snprintf(name, sizeof name, "%s/%016llx.%s", pack_of(rq.scale).dir.c_str(), (unsigned long long)key,
+                 isDds ? "dds" : "png");
         auto im = std::make_shared<Image>();
+        im->scale = rq.scale;
         std::vector<uint8_t> file;
         std::string why;
-        bool ok = read_file(name, file);
-        if (!ok) why = "cannot read";
-        else ok = isDds ? decode_dds(file, *im, why) : decode_png(file, *im, why);
+        bool ok = false;
+        try {  // (no memory for the file or its decoding: the original stays)
+            ok = read_file(name, file);
+            if (!ok) why = "cannot read";
+            else ok = isDds ? decode_dds(file, *im, why) : decode_png(file, *im, why);
+        } catch (const std::bad_alloc&) {
+            ok = false;
+            why = "no memory to load it";
+        }
         if (ok && (im->w == 0 || im->h == 0 || im->w > 16384 || im->h > 16384 || im->levels.empty())) {
             ok = false;
             why = "size";
         }
         std::lock_guard<std::mutex> lk(L.m);
+        if (rq.epoch != g_epoch.load()) continue;  // the option changed while it loaded
         L.pending.erase(key);
         if (!ok) {
             L.failed.insert(key);
@@ -288,15 +313,41 @@ std::mutex g_logM;
 std::unordered_set<uint64_t> g_hitKeys, g_missKeys;
 uint64_t g_hits = 0, g_misses = 0;
 
+// the replacements' images on the GPU (render thread)
+size_t g_gpuBytes = 0, g_gpuPeak = 0, g_gpuCount = 0;
+uint64_t g_fallbacks = 0;
+
+size_t budget() {
+    static const size_t b = [] {
+        const char* e = getenv("WWHD_HD2D_BUDGET_MB");
+        const long mb = e && *e ? strtol(e, nullptr, 10) : 1024;
+        LOG("[hd2d] memory budget for the replacements' images: %ld MiB (WWHD_HD2D_BUDGET_MB)", mb);
+        return size_t(std::max(mb, 16L)) << 20;
+    }();
+    return b;
+}
+
+// a new mode (L.m held): the loader's queue, pending, failed and cached images belong to the old one
+void reset_loader() {
+    L.queue.clear();
+    L.pending.clear();
+    L.failed.clear();
+    L.cache.clear();
+    L.lru.clear();
+    L.bytes = 0;
+}
+
 }  // namespace
 
-bool on() { return g_on.load(std::memory_order_relaxed); }
+int mode() { return g_mode.load(std::memory_order_relaxed); }
+bool on() { return mode() != 0; }
 uint32_t epoch() { return g_epoch.load(std::memory_order_relaxed); }
 
 Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
-    if (!on()) return Look::None;
+    if (!mode()) return Look::None;
     std::lock_guard<std::mutex> lk(L.m);
-    if (!g_pack.files.count(key)) return Look::None;
+    const int m = mode();  // (read again under the lock: set_hd2d changes it, the epoch and the cache together)
+    if (!m || !pack_of(m).files.count(key)) return Look::None;
     if (auto it = L.cache.find(key); it != L.cache.end()) {
         L.lru.splice(L.lru.begin(), L.lru, it->second.at);
         out = it->second.img;
@@ -308,7 +359,7 @@ Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
             L.started = true;
             std::thread(loader_main).detach();  // (waits on its queue for the rest of the session)
         }
-        L.queue.push_back(key);
+        L.queue.push_back({key, g_epoch.load(), m});
         L.cv.notify_one();
     }
     return Look::Pending;
@@ -317,6 +368,57 @@ Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
 bool settled(uint64_t key) {
     std::lock_guard<std::mutex> lk(L.m);
     return !L.pending.count(key);
+}
+
+bool room(uint64_t key, size_t bytes, uint32_t gw, uint32_t gh) {
+    const char* why = nullptr;
+    if (g_gpuBytes + bytes > budget()) why = "over the budget";
+    else if (void* probe = malloc(bytes + kSpareBytes)) free(probe);  // (the image may need a new heap chunk)
+    else why = "not enough free memory";
+    if (!why) return true;
+    refuse(key, gw, gh, bytes, why);
+    return false;
+}
+
+void refuse(uint64_t key, uint32_t gw, uint32_t gh, size_t bytes, const char* why) {
+    g_fallbacks++;
+    {
+        std::lock_guard<std::mutex> lk(L.m);
+        L.failed.insert(key);  // (until the option changes)
+    }
+    if (g_fallbacks <= uint64_t(kLogFallbacks))
+        LOG("[hd2d] no room for %016llx (%ux%u, its %dx image %zu KiB): %s; the original stays (%zu shown, %zu MiB of "
+            "%zu)%s", (unsigned long long)key, gw, gh, mode(), bytes >> 10, why, g_gpuCount, g_gpuBytes >> 20,
+            budget() >> 20, g_fallbacks == uint64_t(kLogFallbacks) ? " (no more of these lines)" : "");
+}
+
+void shown(size_t bytes) {
+    g_gpuBytes += bytes;
+    g_gpuCount++;
+    g_gpuPeak = std::max(g_gpuPeak, g_gpuBytes);
+}
+
+void dropped(size_t bytes) {
+    g_gpuBytes -= std::min(bytes, g_gpuBytes);
+    if (g_gpuCount) g_gpuCount--;
+}
+
+bool active() { return on() || g_gpuCount; }
+
+std::string status() {
+    size_t cached, pending;
+    {
+        std::lock_guard<std::mutex> lk(L.m);
+        cached = L.bytes;
+        pending = L.pending.size();
+    }
+    char b[256];
+    snprintf(b, sizeof b, "%s: %zu replacements shown, %.1f MiB (peak %.1f, budget %zu); fallbacks %llu; loading %zu; "
+             "loader cache %.1f MiB; hits %llu, misses %llu", mode() ? (mode() == 4 ? "4x" : "2x") : "off", g_gpuCount,
+             double(g_gpuBytes) / 1048576.0, double(g_gpuPeak) / 1048576.0, budget() >> 20,
+             (unsigned long long)g_fallbacks, pending, double(cached) / 1048576.0, (unsigned long long)g_hits,
+             (unsigned long long)g_misses);
+    return b;
 }
 
 void hit(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, const Image& im) {
@@ -341,17 +443,26 @@ void miss(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, uint32_t mips) {
 
 // ---------------------------------------------------------------- the menu's side (gfx/switch_renderer.h)
 namespace gfxsw {
-bool hd2d() { return gfxdk::hd2d::on(); }
-void set_hd2d(bool on) {
-    gfxdk::hd2d::scan();
-    on = on && !gfxdk::hd2d::g_pack.files.empty();
-    if (gfxdk::hd2d::g_on.exchange(on) != on) {
-        gfxdk::hd2d::g_epoch.fetch_add(1);
-        LOG("[hd2d] HD 2D art %s", on ? "on" : "off");
+namespace {
+gfxdk::hd2d::Pack& scanned(int scale) {  // (each folder read once, on first use)
+    auto& pk = gfxdk::hd2d::pack_of(scale);
+    gfxdk::hd2d::scan(pk);
+    return pk;
+}
+}  // namespace
+int hd2d() { return gfxdk::hd2d::mode(); }
+void set_hd2d(int scale) {
+    scale = scale == 2 || scale == 4 ? scale : 0;
+    if (scale && scanned(scale).files.empty()) scale = 0;
+    {
+        std::lock_guard<std::mutex> lk(gfxdk::hd2d::L.m);  // (the loader and lookup see all three change at once)
+        if (gfxdk::hd2d::g_mode.load() == scale) return;
+        gfxdk::hd2d::g_epoch.fetch_add(1);  // every texture is checked again: the new pack's image, or the original
+        gfxdk::hd2d::g_mode.store(scale);
+        gfxdk::hd2d::reset_loader();
     }
+    LOG("[hd2d] HD 2D art %s", scale ? (scale == 4 ? "4x" : "2x") : "off");
 }
-int hd2d_pack_files() {
-    gfxdk::hd2d::scan();
-    return int(gfxdk::hd2d::g_pack.files.size());
-}
+int hd2d_pack_files(int scale) { return int(scanned(scale == 4 ? 4 : 2).files.size()); }
+std::string hd2d_status() { return gfxdk::hd2d::status(); }
 }  // namespace gfxsw

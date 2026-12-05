@@ -1,15 +1,18 @@
 // (hd-textures, local test branch) HD 2D art: replacement images for the game's 2D textures (layouts, fonts), read
-// from sdmc:/switch/wwhd/hd2d/<key>.png or .dds and uploaded in place of the guest texture, at their own size and mips.
-// The key is the runtime's own level-0 content hash (surfaces.cpp fnv() over the level's guest bytes, surfSize long),
-// printed as 16 lower-case hex digits; the offline tools compute it from the game files (upscale\HASH.md, outside this
-// repository). A pack holds the texture's own channels (before its component selectors) at any size.
-// Off by default; the menu offers it only when the folder holds replacements (gfxsw::hd2d_pack_files).
+// from sdmc:/switch/wwhd/hd2d/2x/ or hd2d/4x/ (<key>.dds or .png) and uploaded in place of the guest texture, at their
+// own size and mips. The key is the runtime's own level-0 content hash (surfaces.cpp fnv() over the level's guest bytes,
+// surfSize long), printed as 16 lower-case hex digits; the offline tools compute it from the game files
+// (upscale\HASH.md, outside this repository). A pack holds the texture's own channels (before its component selectors).
+// Off by default; the menu offers 2x and 4x only when their folder holds replacements (gfxsw::hd2d_pack_files).
+// Memory: replacements shown count against a budget (WWHD_HD2D_BUDGET_MB, [dev], default 1024) and need the heap's
+// spare memory; one that does not fit keeps the original texture, and the log says so ("[hd2d] no room").
 #pragma once
 #include <deko3d.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace gfxdk::hd2d {
@@ -22,6 +25,7 @@ struct Level {
 struct Image {
     DkImageFormat unorm = DkImageFormat_None, srgb = DkImageFormat_None;  // srgb: None when the format has no sRGB twin
     bool compressed = false;
+    int scale = 0;  // the pack it came from (2 or 4)
     uint32_t w = 0, h = 0;
     std::vector<Level> levels;
     std::vector<uint8_t> data;
@@ -29,12 +33,21 @@ struct Image {
 
 enum class Look { None, Pending, Ready };
 
-bool on();             // the option is on and the folder holds replacements
+int mode();            // 0 off, 2 or 4: the pack in use
+bool on();             // mode() != 0
 uint32_t epoch();      // changes when the option changes (textures are checked again)
 // key in the pack: Ready (out set), Pending (loading on the loader thread: ask again later), None (no replacement, or
 // it failed to load). Render thread.
 Look lookup(uint64_t key, std::shared_ptr<const Image>& out);
 bool settled(uint64_t key);  // a Pending key has finished loading (or failed)
+// GPU memory: room() before a replacement's image is made (bytes: its size); false logs the fallback and the key is
+// not tried again until the option changes. shown/dropped keep the total of the replacements' images.
+bool room(uint64_t key, size_t bytes, uint32_t gw, uint32_t gh);
+void refuse(uint64_t key, uint32_t gw, uint32_t gh, size_t bytes, const char* why);  // the same fallback, for another reason
+void shown(size_t bytes);
+void dropped(size_t bytes);
+bool active();         // on, or a replacement still shown
+std::string status();  // one line: mode, replacements shown and their memory, peak, fallbacks, loader cache
 // the log of hits and misses (each key once, capped); fmt: the guest's GX2 format
 void hit(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, const Image& im);
 void miss(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, uint32_t mips);

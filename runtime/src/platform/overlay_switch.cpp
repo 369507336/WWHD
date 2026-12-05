@@ -410,19 +410,28 @@ void tab_picture() {
         help(tx.aoHelp);
     }
     {
-        // (hd-textures, local test branch) HD 2D art: upscaled HUD, menus, map and fonts from sdmc:/switch/wwhd/hd2d;
-        // off by default, greyed out while the folder holds no replacements. Saved as switchHd2d
-        const int files = gfxsw::hd2d_pack_files();
-        bool on;
-        if (check(lbl("HD 2D art", "hd2d").c_str(), gfxsw::hd2d(), &on, files > 0)) {
-            gfxsw::set_hd2d(on);
-            hostui::post([on] { hostui::set(kKeyHd2d, on ? "1" : "0"); });
+        // (hd-textures, local test branch) HD 2D art: upscaled HUD, menus, map and fonts from sdmc:/switch/wwhd/hd2d/2x
+        // or /4x; Off by default, a size greyed out while its folder holds no replacements; switches live. Saved as
+        // switchHd2d ("0", "2" or "4")
+        const int cur = gfxsw::hd2d(), files2 = gfxsw::hd2d_pack_files(2), files4 = gfxsw::hd2d_pack_files(4);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("HD 2D art:");
+        struct Q { int scale; const char* label; const char* tip; bool enabled; const char* id; };
+        const Q qs[] = {{0, "Off", "The game's own 2D pictures.", true, "hd2d0"},
+                        {2, "2x", "Pictures upscaled to twice their size: sharp at 1080p.", files2 > 0, "hd2d2"},
+                        {4, "4x", "Pictures upscaled to four times their size: for 4K; more memory.", files4 > 0, "hd2d4"}};
+        for (const Q& q : qs) {
+            ImGui::SameLine();
+            if (radio_tip(lbl(q.label, q.id).c_str(), cur == q.scale, q.tip, q.enabled)) {
+                gfxsw::set_hd2d(q.scale);
+                hostui::post([sc = q.scale] { hostui::set(kKeyHd2d, sc == 4 ? "4" : sc == 2 ? "2" : "0"); });
+            }
         }
-        if (files > 0)
+        if (files2 > 0 || files4 > 0)
             help("Sharper HUD, menus, map and text: the upscaled pictures in switch/wwhd/hd2d on the SD card replace the "
                  "game's own as they are loaded.");
         else
-            help("Needs an HD 2D art pack in switch/wwhd/hd2d on the SD card (none found).");
+            help("Needs an HD 2D art pack in switch/wwhd/hd2d/2x or 4x on the SD card (none found).");
     }
     {
         // (local) Night mode: a warm tint with less blue light for night sessions; also in the + Shortcuts popup

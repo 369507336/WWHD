@@ -634,6 +634,14 @@ void create_surface_image(Surface* s) {
     make_image(s, s->img, scaled_size(s->width, s->scale), scaled_size(s->height, s->scale));
 }
 
+// (hd-textures) its image is no longer a replacement: out of hd2d's memory total
+static void hd_forget(Surface* s) {
+    if (s->hdKey) hd2d::dropped(s->hdBytes);
+    s->hdKey = 0;
+    s->hdBytes = 0;
+    s->hdMode = 0;
+}
+
 void destroy_surface_image(Surface* s) {
     forget_state();     // its views may be bound as render targets
     R.surfaceEpoch++;   // and its descriptors may be in the draw caches
@@ -641,7 +649,7 @@ void destroy_surface_image(Surface* s) {
     before_write(s);
     free_image(s->img);
     free_image(s->twin);
-    s->hdKey = 0;
+    hd_forget(s);
 }
 
 uint32_t sampled_view_id(Surface* s, const uint32_t* texWords) {
@@ -722,7 +730,8 @@ bool hd_eligible(const Surface* s) {
            s->dim == (uint32_t)Latte::E_DIM::DIM_2D && s->slices == 1 && s->scale == 1.0f && s->fmt.image != DkImageFormat_None;
 }
 
-void make_hd_image(Surface* s, SurfaceImage& img, const hd2d::Image& im, DkImageFormat format) {
+// false: no room for it (hd2d::room logged it; nothing allocated)
+bool make_hd_image(Surface* s, SurfaceImage& img, const hd2d::Image& im, DkImageFormat format, uint64_t key) {
     FormatInfo f = s->fmt;
     f.image = format;
     f.compressed = im.compressed;
@@ -745,6 +754,9 @@ void make_hd_image(Surface* s, SurfaceImage& img, const hd2d::Image& im, DkImage
     dkImageLayoutInitialize(&img.layout, &m);
     const uint64_t size = dkImageLayoutGetSize(&img.layout);
     if (size >= (1ull << 31)) throw std::runtime_error("[hd2d] replacement too large for the image heap");
+    // the old replacement's image (another pack's) is freed right after: it does not count against the new one
+    const size_t freed = s->hdKey ? s->hdBytes : 0;
+    if (!hd2d::room(key, size_t(size) > freed ? size_t(size) - freed : 0, s->width, s->height)) return false;
     img.mem = image_alloc(uint32_t(size), dkImageLayoutGetAlignment(&img.layout));
     dkImageInitialize(&img.image, &img.layout, img.mem.block, img.mem.offset);
     img.valid = true;
@@ -753,6 +765,7 @@ void make_hd_image(Surface* s, SurfaceImage& img, const hd2d::Image& im, DkImage
     v.type = DkImageType_2D;
     img.imageId = image_descriptor_alloc();
     image_descriptor_write(img.imageId, v);
+    return true;
 }
 
 // the replacement's image in place of s's, every level uploaded; false: the image could not be made (s unchanged)
@@ -760,12 +773,12 @@ bool apply_hd(Surface* s, const hd2d::Image& im, uint64_t key) {
     const DkImageFormat format = s->fmt.srgb && im.srgb != DkImageFormat_None ? im.srgb : im.unorm;
     SurfaceImage hd;
     try {
-        make_hd_image(s, hd, im, format);
-    } catch (const std::exception& e) {
-        static int logged = 0;
-        if (logged++ < 10) LOG("[hd2d] %016llx: no image (%s): the original stays", (unsigned long long)key, e.what());
+        if (!make_hd_image(s, hd, im, format, key)) return false;
+    } catch (const std::exception& e) {  // (the image heap full: image_alloc found no room even with a new chunk)
+        hd2d::refuse(key, s->width, s->height, 0, e.what());
         return false;
     }
+    hd_forget(s);  // (an earlier replacement's image, freed below)
     before_write(s);
     forget_state();
     SurfaceImage old = std::move(s->img);
@@ -790,6 +803,9 @@ bool apply_hd(Surface* s, const hd2d::Image& im, uint64_t key) {
     depth_changed(s);
     note_write(s);
     s->hdKey = key;
+    s->hdBytes = s->img.mem.size;
+    s->hdMode = im.scale;
+    hd2d::shown(s->hdBytes);
     R.surfaceEpoch++;  // views and lookups cached by the draws
     R.textureEpoch++;
     hd2d::hit(key, s->width, s->height, s->format, im);
@@ -810,7 +826,7 @@ bool restore_guest_image(Surface* s) {
     SurfaceImage old = std::move(s->img);
     s->img = std::move(guest);
     free_image(old);
-    s->hdKey = 0;
+    hd_forget(s);
     R.surfaceEpoch++;
     R.textureEpoch++;
     return true;
@@ -849,11 +865,17 @@ void upload_surface(Surface* s) {
     }
     s->sparseHash = sparse;
     if ((hd2d::on() || s->hdKey) && hd_eligible(s)) {
+        // showing this pack's replacement of these very guest bytes already: nothing to do (its decoded data may have
+        // left the loader's cache meanwhile; it is not needed again)
+        const bool same = s->hdKey == key0 && !s->dirty && hash == s->contentHash;
+        if (same && s->hdMode == hd2d::mode()) {
+            s->hdWait = 0;
+            return;
+        }
         std::shared_ptr<const hd2d::Image> im;
         const hd2d::Look look = hd2d::lookup(key0, im);
         if (look == hd2d::Look::Ready) {
             s->hdWait = 0;
-            if (s->hdKey == key0 && !s->dirty && hash == s->contentHash) return;  // (showing it already)
             if (apply_hd(s, *im, key0)) {
                 s->contentHash = hash;
                 s->dirty = false;
@@ -862,6 +884,8 @@ void upload_surface(Surface* s) {
             }
         } else {
             s->hdWait = look == hd2d::Look::Pending ? key0 : 0;
+            // the other pack's image stays up while this pack's loads (no flash of the original on a switch)
+            if (look == hd2d::Look::Pending && same) return;
             if (look == hd2d::Look::None && hd2d::on() && s->mips == 1) hd2d::miss(key0, s->width, s->height, s->format, s->mips);
         }
         // the guest's data from here on: an HD image goes back to the guest size first
@@ -1403,7 +1427,7 @@ size_t evict_surface(Surface* s) {
     for (auto& [key, id] : s->img.views) image_descriptor_free_later(id);
     image_free_now(s->img.mem);
     s->img = SurfaceImage{};
-    s->hdKey = 0;  // (hd-textures) remade at the guest size when it comes back
+    hd_forget(s);  // (hd-textures) remade at the guest size when it comes back
     s->evicted = true;
     // the next upload reads the guest data in full
     s->dirty = true;

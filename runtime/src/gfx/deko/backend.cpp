@@ -15,6 +15,7 @@ extern "C" char* fake_heap_end;  // libnx: the end of the heap malloc grows into
 #include "dk_shaders.h"
 #include "dk_surfaces.h"
 #include "dk_sync.h"
+#include "hd2d.h"  // (hd-textures) its status line
 #include "frame_pacing.h"  // (this fork, #23) vblank statistics and pacing modes
 #include "../../interp_pacing.h"  // (local, 120 fps) even frame delivery (EvenSchedule)
 namespace interp { int output_fps(); bool interp_on(); int fps(); void set_display_hz(int hz); void set_display_vrr(bool on);
@@ -1713,6 +1714,8 @@ void frame_stats() {
                 sm.programs, sm.storedRecords, sm.storedBytes >> 10, surface_structs(), (unsigned long long)ih.chunks,
                 (unsigned long long)(ih.total >> 20), double(ih.free) / 1048576.0, double(ih.largestFree) / 1048576.0);
             image_trace_flush();
+            if (hd2d::active())
+                LOG("[hd2d] %s", hd2d::status().c_str());  // (hd-textures) every 5 s while on or showing any
         }
         R.perf = {};  // (swap() takes the hitch base after present)
     }

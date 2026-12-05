@@ -464,6 +464,12 @@ debugsrv::Reply envlight_cmd(const debugsrv::Args& a) {
 debugsrv::Reply fastinterp_cmd(const debugsrv::Args& a) {
     return debugsrv::ok(interp::fast_interp_cmd(a.empty() ? -1 : atoi(a[0].c_str())));
 }
+// (hd-textures) HD 2D art live, for in-boot A/B (perf_test toggle): 0 off, 2 or 4; not saved
+debugsrv::Reply hd2d_cmd(const debugsrv::Args& a) {
+    if (!a.empty()) gfxsw::set_hd2d(atoi(a[0].c_str()));
+    return debugsrv::ok("hd2d " + gfxsw::hd2d_status() + "; packs: 2x " + std::to_string(gfxsw::hd2d_pack_files(2)) +
+                        ", 4x " + std::to_string(gfxsw::hd2d_pack_files(4)) + " files");
+}
 debugsrv::Reply dockedvrr_cmd(const debugsrv::Args& a) {
     return debugsrv::ok(interp::docked_vrr_cmd(a.empty() ? -1 : atoi(a[0].c_str())));
 }
@@ -643,6 +649,8 @@ void start() {
     debugsrv::add_command("fastinterp", "fastinterp [0|1|2]     (test) cheaper interpolation bookkeeping (2 check)", fastinterp_cmd);
     debugsrv::add_command("dockedvrr", "dockedvrr [0|1|2]      (test) docked TV as VRR: 1 even pacing, 2 free pacing (not saved)",
                           dockedvrr_cmd);
+    debugsrv::add_command("hd2d", "hd2d [0|2|4]           (test) HD 2D art off, 2x or 4x, live (not saved); its status",
+                          hd2d_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",
                           envlight_cmd);
     debugsrv::add_command("profile", "profile [s] | status   sample the main and render threads (logs/prof_*.samples)",

@@ -169,7 +169,8 @@ struct Surface {
     // (hd-textures) HD 2D art (hd2d.h): the key of the replacement its image holds (0: the guest's own data at the
     // guest size), a key whose replacement is still loading, and the option's epoch it was last checked with
     uint64_t hdKey = 0, hdWait = 0;
-    uint32_t hdEpoch = 0;
+    uint32_t hdEpoch = 0, hdBytes = 0;  // hdBytes: the replacement image's size (hd2d's memory total)
+    int hdMode = 0;                     // the pack it came from (2 or 4)
     FormatInfo fmt;
     std::shared_ptr<GuestLayout> guest;
 };

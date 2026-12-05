@@ -60,12 +60,14 @@ void set_async_copy_spin_us(int us);
 // WWHD_DISTANCE_BLUR=0 off at start); any thread
 bool bloom();
 void set_bloom(bool on);
-// (hd-textures, local test branch) HD 2D art: the game's 2D textures replaced by the files in sdmc:/switch/wwhd/hd2d
-// (gfx/deko/hd2d.h). Off by default; set_hd2d(true) stays off while the folder holds no replacements. Any thread, from
-// the next upload of each texture. hd2d_pack_files: the replacements found (the folder is read once, on first use)
-bool hd2d();
-void set_hd2d(bool on);
-int hd2d_pack_files();
+// (hd-textures, local test branch) HD 2D art: the game's 2D textures replaced by the files in
+// sdmc:/switch/wwhd/hd2d/2x or /4x (gfx/deko/hd2d.h). hd2d(): 0 off (the default), 2 or 4. set_hd2d(scale) stays off
+// for a pack whose folder holds no replacements; any thread, live: every texture is checked again at once.
+// hd2d_pack_files(scale): the replacements found in that pack's folder (read once, on first use)
+int hd2d();
+void set_hd2d(int scale);
+int hd2d_pack_files(int scale);
+std::string hd2d_status();  // the "[hd2d]" status line's text
 bool distance_blur();
 void set_distance_blur(bool on);
 float dynamic_res_scale();  // the internal resolution dynamic resolution has chosen (1 when off)
