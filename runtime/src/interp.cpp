@@ -58,6 +58,7 @@ namespace interp {class NativeResumeBoundaryIssuer {public:static void after_ser
 #include "platform/prepare_graphics_switch.h"  // (this fork)
 #include "platform/audio_guard_switch.h"  // (this fork)
 #include "platform/bench_switch.h"  // (this fork)
+#include "platform/hittrace_switch.h"  // (this fork, test) the hit trace
 #include "platform/controller_lost_switch.h"  // (this fork)
 #include "platform/minus_map_switch.h"  // (this fork)
 #include "platform/shader_wait_switch.h"  // (this fork)
@@ -2539,6 +2540,7 @@ extern "C" void hook_0203593C(Cpu* c) {
     prepare_graphics::frame(c);  // (this fork) Prepare graphics: its warps and Link's health
     audio_guard::frame();  // (this fork) the game's DSP-overload guard off (issue #13)
     bench::game_frame(c);        // (this fork) the performance test: the clock held, main-thread time (bench_switch.h)
+    hittrace::game_frame(c, !enabled() || !g_hold_next);  // (this fork, test) the hit trace (hittrace_switch.h)
     controller_lost::game_frame();  // (this fork) held here while no controller is connected (controller_lost_switch.h)
     minus_map::frame(c);         // (this fork) a Minus tap opens the menu on its MAP tab (minus_map_switch.h)
     shader_wait::frame();  // (this fork) draws wait for their shaders while an item is shown (#49)

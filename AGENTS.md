@@ -62,6 +62,15 @@ and every diagnostic, perf or capture option off, no clock set by the game (Swit
 diagnostic or test option ships off and goes in the Dev tab (its content is hidden until "Show developer options"; that checkbox is off by default). Check the fresh-install
 defaults again whenever the settings code changes; a player's saved `settings.ini` keeps what they chose.
 
+Confirmed exceptions to "mods off" (the owner's decisions; to be listed as port defaults in the planned Changes
+tab):
+- **Switch wording** (`port-wording`): on, because the game's own texts describe the Wii U GamePad and Miiverse,
+  which do not exist here. (**Letterbox while targeting** also ships on, but on there is the game's own behaviour.)
+- **Finishing blow pause** (`finishing-blow-pause`, 2026-12-05): on with the choice Off (no freeze when a blow
+  defeats an enemy) at every frame rate. The game's own 200 ms hit-stop on a kill looks like a stutter at a high
+  frame rate, and players took it for a bug (measured with `hittrace`: frames keep coming, the world holds 6 logic
+  steps). Short (67 ms) and Original stay in the menu.
+
 ## Clocks
 
 On the Switch 2 the game sets no clock and no GPU profile: it runs at the system's own clocks, the same for every

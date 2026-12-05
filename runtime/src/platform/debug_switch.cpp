@@ -34,6 +34,7 @@ namespace gx2 { extern uint32_t g_render_thread_handle; }  // (gx2_core.cpp: rtc
 #include "audio_guard_switch.h"
 #include "thread_sampler.h"
 #include "bench_switch.h"
+#include "hittrace_switch.h"
 #include "controller_lost_switch.h"
 #ifdef WWHD_PGO_GEN
 namespace pgo { void register_commands(); }
@@ -679,6 +680,7 @@ void start() {
     debugsrv::add_command("evict", "evict [now | idle <n>] texture eviction: now, or after n unused frames", evict);
     debugsrv::add_command("bgshaders", "bgshaders [start]      background shaders: start / status", bgshaders);
     bench::register_commands();  // (this fork) "bench": docs/perf-test.md
+    hittrace::register_commands();  // (this fork, test) "hittrace": the combat hitch
 #ifdef WWHD_PGO_GEN
     pgo::register_commands();  // (this fork) a training build (cmake WWHD_PGO=GEN, docs/pgo.md): "pgo"
 #endif

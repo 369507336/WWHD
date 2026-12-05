@@ -491,6 +491,7 @@ void save_traversal_options(Value& options) {
     options["camera-distance.sail"] = double(camera_distance_sail_factor());
     options["camera-distance.sail-max"] = double(camera_distance_sail_max());
     options["jump-anywhere.button"] = double(jump_button());
+    options["finishing-blow-pause.choice"] = std::string(finishing_pause_choice() == FinishingPause::kShort ? "short" : "off");
 }
 void load_traversal_options(const Value& options) {
     for (const auto& option : manager::traversal_options()) {
@@ -516,6 +517,10 @@ void load_traversal_options(const Value& options) {
     // (2026-12-05) sailing: a profile from before has no sailing keys: 1.0x (the boat's camera as it was) and 2500
     number("camera-distance.sail", "WWHD_MOD_CAMERA_DISTANCE_SAIL", 1.0, 2.5, 1.0, set_camera_distance_sail_factor);
     number("camera-distance.sail-max", "WWHD_MOD_CAMERA_DISTANCE_SAIL_MAX", 800.0, 4000.0, 2500.0, set_camera_distance_sail_max);
+    if (!std::getenv("WWHD_MOD_FINISHING_PAUSE")) {  // (this fork) a profile from before has none: Off
+        const auto& v = options.get("finishing-blow-pause.choice");
+        set_finishing_pause_choice(v.type == Value::String && v.text == "short" ? FinishingPause::kShort : FinishingPause::kOff);
+    }
     if (!std::getenv("WWHD_MOD_JUMP_BUTTON")) {
         const auto& b = options.get("jump-anywhere.button");
         set_jump_button(b.type == Value::Number && b.number >= 0 && b.number <= UINT32_MAX && std::floor(b.number) == b.number &&

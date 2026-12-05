@@ -149,6 +149,15 @@ float camera_distance_sail_factor();
 void set_camera_distance_sail_factor(float f);
 float camera_distance_sail_max();
 void set_camera_distance_sail_max(float d);
+// (this fork) Finishing blow pause (finishing_pause.cpp): the freeze when a blow defeats an enemy. Off: none, Short:
+// at most 2 logic steps (67 ms), Original: the game's (6 steps, 200 ms). The mod's switch on (the default) applies
+// the choice (Off or Short); off is Original.
+enum class FinishingPause : int { kOff = 0, kShort = 1, kOriginal = 2 };
+FinishingPause finishing_pause();               // what applies now
+bool finishing_pause_changed();                 // the mod's switch (manager.cpp)
+void set_finishing_pause_changed(bool on);
+FinishingPause finishing_pause_choice();        // Off or Short: what the switch on applies
+void set_finishing_pause_choice(FinishingPause p);
 // Format 1 controls.json only (input_map::adopt_legacy_jump_button): the Wii U button Jump anywhere
 // used before it had an input of its own (input_map kJump). One of L3, R3, L, R, ZL, ZR (default L).
 uint32_t jump_button();

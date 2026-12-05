@@ -99,6 +99,8 @@ uint32_t g_next_handle = 1;
 // call releases the caller's emulated core while the host works: on the Switch an SD card access
 // can take milliseconds, and another guest thread of that core (the audio ones on core 0) runs.
 std::atomic<uint64_t> g_fs_calls{0}, g_fs_ns{0};
+std::atomic<uint64_t> g_fs_read_bytes{0};                   // (this fork, test) the hit trace
+std::atomic<void (*)(const char*)> g_fs_open_observer{nullptr};  // (this fork, test) the hit trace
 struct HostFsCall : BlockingScope {
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     ~HostFsCall() {
@@ -258,6 +260,7 @@ int32_t open_file(const std::string& gpath, const std::string& mode, uint32_t ou
         err = errno;
     }
     TRACE("[fs] open %s (%s) -> %s", gpath.c_str(), mode.c_str(), f ? "ok" : "not found");
+    if (auto* observe = g_fs_open_observer.load(std::memory_order_relaxed)) observe(gpath.c_str());  // (this fork, test)
     if (!f) {
         fs_problems::open_failed(gpath, mode, err, hp);  // (this fork, #47)
         return FS_NOT_FOUND;
@@ -318,6 +321,8 @@ void fs_stats(uint64_t& calls, uint64_t& ns) {
     calls = g_fs_calls.load(std::memory_order_relaxed);
     ns = g_fs_ns.load(std::memory_order_relaxed);
 }
+uint64_t fs_read_bytes() { return g_fs_read_bytes.load(std::memory_order_relaxed); }
+void fs_set_open_observer(void (*observer)(const char*)) { g_fs_open_observer.store(observer); }
 
 // ---------------------------------------------------------------- FS
 HLE(coreinit, FSInit) {}
@@ -399,6 +404,7 @@ HLE(coreinit, FSReadFile) {
         if (mbps > 0) std::this_thread::sleep_for(std::chrono::microseconds((int64_t)(n / mbps)));
     }
     if (start >= 0) repair_save_stamps(f, (uint64_t)start, dst, n);
+    g_fs_read_bytes.fetch_add(n, std::memory_order_relaxed);  // (this fork, test) the hit trace
     ret(c, (uint32_t)(n / size));
 }
 

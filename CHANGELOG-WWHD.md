@@ -101,6 +101,11 @@ otherwise. Your numbers will differ by spot and by session.
   camera and looking around in the boat.
 - **New: Seamless landing** (with Jump anywhere's options, off by default). Land with a direction held and Link runs
   on at the speed he had in the air, without the landing stop. Big drops still roll or hurt.
+- **New: Finishing blow pause** (Mods tab, Gameplay; **on by default with Off**). The
+  game freezes for 200 ms when a blow defeats an enemy, its own hit-stop. At a high frame rate this looked like a
+  stutter, so by default there is now no freeze on a kill. Short keeps at most 67 ms; Original is the game's
+  200 ms. Ordinary hits (33 ms), bosses, the Darknut's armour and the Ice Arrow keep their own pause. The same at
+  every frame rate.
 
 ### For testers and developers
 
@@ -118,6 +123,14 @@ otherwise. Your numbers will differ by spot and by session.
 - Debug server: `repeatdraw 0|1` switches the repeat-draw fast path live; `ctrlscreen` opens the controller pause on
   demand; `dockedvrr 0|1|2` switches docked 90 fps live (not saved). `perf_test.py toggle` takes a third arm
   (`--cmd-c`), and an arm can be several commands separated by `;`.
+- Debug server: `hittrace rec N` records N frames one by one around a fight (frame and thread times, logic steps and how many
+  the game's hit-stop held, texture uploads, shaders, file reads, sound voices, buttons); `tools/switch/hittrace.py`
+  records and analyses it. It showed that the freeze on a finishing blow is the game's own hit-stop (6 logic
+  steps, 200 ms), not a loading stall.
+- **Screenshots and captures after a restart no longer crash (likely).** The developer options' screenshot and full
+  capture write their pictures on a thread of their own, which was left behind when the game quit or restarted. A
+  later session started by the debug server's restart could then crash at its first capture. Both threads now end
+  with the game (`[quit] screenshot writer` and `[quit] capture writer` in the log).
 - New log lines: `[controller]` (the pause and the controller screen), `[camera-distance]` (the camera's distances
   as it changes style), `[hud]` (when the boost ring and the climb wheel show, and where), `[letterbox] item scene
   bars removed` (an item scene's bars, with the camera mode and Link's status).

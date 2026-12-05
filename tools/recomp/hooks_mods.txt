@@ -25,6 +25,12 @@
 @02506C80 # dCamera_c::CalcSubjectAngle: the same on the game's inverted-aiming branch
 @02171B1C # new_himo2_move: after CPad_GET_SUBSTICK_POS_Y (rope-swing event camera)
 0240EBB0  # daPy_Execute: Link (left click while aiming, traces)
+# Finishing blow pause (mods/finishing_pause.cpp): the pause the game sets when a blow defeats an enemy
+@025194AC # cc_at_check: kill branch, after extsb r26 (r26 = the pause value stored in nextPauseTimer at 02519750)
+@0249454C # daSt (Stalfos) head destroyed: before the store of 6 in nextPauseTimer
+@02494550 # ... after it
+@024945CC # daSt (Stalfos) head destroyed, the other branch: before the store of 6
+@024945D0 # ... after it
 # Enemy lock-on (mods/lock_on.cpp): scale only category-2 horizontal distance predicates.
 024ECCFC  # judgementButton: R3 cycles the freshly rebuilt native enemy list before state update
 @024EB4A8 # calcWeight: enemy acquisition distance, before check_distace

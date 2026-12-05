@@ -35,5 +35,8 @@ const Entry* find(std::string_view id);
 // Headless tests neither read nor write player preferences.
 void load_saved();
 bool set_enabled(std::string_view id, bool enabled);
+// (this fork) Finishing blow pause: Off or Short switches the mod on with that choice, Original switches it off;
+// applied and saved (main thread, as set_enabled)
+void choose_finishing_pause(int choice);  // mods::FinishingPause
 void disable_all();
 }  // namespace mods::manager

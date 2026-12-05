@@ -909,7 +909,11 @@ static void sound_trace_env() {
     if (const char* e = getenv("WWHD_SOUND_TRACE")) ax::start_sound_trace(e, 60.0);
 }
 
+static std::atomic<uint64_t> g_voices_acquired{0};  // (this fork, test) the hit trace (runtime.h)
+uint64_t ax_voices_acquired() { return g_voices_acquired.load(std::memory_order_relaxed); }
+
 HLE(snd_core, AXAcquireVoiceEx) {
+    g_voices_acquired.fetch_add(1, std::memory_order_relaxed);
     ax_stat(0);
     sound_trace_env();
     {

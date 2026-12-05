@@ -102,6 +102,11 @@ struct BlockingScope {
 
 // host file system calls made for the game so far and their total time (hle/fs.cpp)
 void fs_stats(uint64_t& calls, uint64_t& ns);
+// (this fork, test) the hit trace (platform/hittrace_switch.cpp): bytes FSReadFile has read so far; a function called
+// with each file the game opens (any thread; null = none); sound voices the game has acquired so far (hle/ax.cpp)
+uint64_t fs_read_bytes();
+void fs_set_open_observer(void (*observer)(const char* guestPath));
+uint64_t ax_voices_acquired();
 
 namespace threads {
 void init(const LoadedModule& m);

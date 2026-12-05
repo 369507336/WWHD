@@ -1993,6 +1993,20 @@ void builtin_options(const std::string& id) {
         if (ImGui::Checkbox(menu_i18n::tr("Mute audio while fast forwarding"), &mute))
             hostui::post([mute] { mods::set_fast_forward_mute(mute); hostui::set("mod.fast-forward.mute", mute ? "1" : "0"); mods::packages::remember_option("fast-forward.mute", mute); });
         help(menu_i18n::tr("Hold during a cutscene or conversation. Prompts still wait for input. Rebind the selected game button in Controls. Unmuted audio plays at a higher pitch."));
+    } else if (id == "finishing-blow-pause") {  // (this fork) mods/finishing_pause.cpp
+        const mods::FinishingPause now = mods::finishing_pause();
+        const struct { mods::FinishingPause p; const char* label; } kChoices[] = {
+            {mods::FinishingPause::kOff, "Off"}, {mods::FinishingPause::kShort, "Short"},
+            {mods::FinishingPause::kOriginal, "Original"}};
+        for (const auto& ch : kChoices) {
+            if (ch.p != mods::FinishingPause::kOff) flow::next(flow::check(ch.label));
+            if (radio(ch.label, now == ch.p)) {
+                const int choice = int(ch.p);
+                hostui::post([choice] { mods::manager::choose_finishing_pause(choice); });
+            }
+        }
+        help("Off: no freeze when an enemy is defeated. Short: at most 67 ms. Original: the game's 200 ms. Ordinary "
+             "hits (33 ms), bosses, the Darknut's armour and the Ice Arrow keep their own pause.");
     } else if (id == "wall-climb") {
 #ifdef __SWITCH__
         stamina_wheel_rows();

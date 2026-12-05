@@ -92,6 +92,11 @@ const Entry catalogue[] = {
      "Turns off the full-screen blur and the camera shake the game adds to some hits (cutting trees, some attacks), "
      "and the Swift Sail's blur. The controller still rumbles.",
      "WWHD_MOD_NO_FRAME_BLUR", no_frame_blur, set_no_frame_blur},
+    {"finishing-blow-pause", "Finishing blow pause", "Gameplay",  // (this fork) finishing_pause.cpp
+     "The game freezes for 200 ms when a blow defeats an enemy, which can look like a stutter. Off: no freeze. "
+     "Short: at most 67 ms. Original: the game's own. On by default with Off; switched off, the original pause. "
+     "Ordinary hits and bosses keep their own pause.",
+     "WWHD_MOD_FINISHING_PAUSE", finishing_pause_changed, set_finishing_pause_changed, false, true},
 };
 std::string key(const Entry& entry) { return std::string("mod.")+entry.id+".enabled"; }
 bool player_preferences() { return !std::getenv("WWHD_NO_HOST_INPUT"); }
@@ -225,6 +230,11 @@ void load_saved() {
         std::string v;
         if (!std::getenv(env) && hostui::get(key, v) && (v == "0" || v == "1")) apply(v == "1");
     };
+    if (!std::getenv("WWHD_MOD_FINISHING_PAUSE")) {  // (this fork) Off or Short, what the switch on applies
+        std::string v;
+        if (hostui::get("mod.finishing-blow-pause.choice", v) && (v == "off" || v == "short"))
+            set_finishing_pause_choice(v == "short" ? FinishingPause::kShort : FinishingPause::kOff);
+    }
     flag("mod.jump-anywhere.double", "WWHD_MOD_JUMP_DOUBLE", set_double_jump);
     flag("mod.jump-anywhere.no-auto", "WWHD_MOD_JUMP_NO_AUTO", set_no_auto_jump);
     flag("mod.jump-anywhere.seamless", "WWHD_MOD_JUMP_SEAMLESS", set_seamless_landing);
@@ -242,6 +252,16 @@ bool set_enabled(std::string_view id, bool on) {
     if (player_preferences()) hostui::set(key(*entry).c_str(), on ? "1" : "0");
     packages::remember_builtin(std::string(id), on);
     return true;
+}
+void choose_finishing_pause(int choice) {
+    const auto p = FinishingPause(choice);
+    if (p != FinishingPause::kOriginal) {
+        set_finishing_pause_choice(p);
+        const char* name = p == FinishingPause::kShort ? "short" : "off";
+        if (player_preferences()) hostui::set("mod.finishing-blow-pause.choice", name);
+        packages::remember_option("finishing-blow-pause.choice", std::string(name));
+    }
+    set_enabled("finishing-blow-pause", p != FinishingPause::kOriginal);
 }
 void disable_all() {
     for (const auto& entry : catalogue) set_enabled(entry.id, false);

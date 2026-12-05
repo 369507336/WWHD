@@ -6,6 +6,7 @@
 #include <unistd.h>
 extern "C" char* fake_heap_end;  // libnx: the end of the heap malloc grows into (sbrk)
 #include "platform/bench_switch.h"  // (this fork) the performance test
+#include "platform/hittrace_switch.h"  // (this fork, test) the hit trace
 #include <switch.h>
 
 #include "dk.h"
@@ -2263,6 +2264,8 @@ void present() {
     }
     dynamicRes.frame(now_ns(), gpuBehind, gpuPasses.lastOwnMs, gpuPasses.collected);
     bench::present(now_ns(), gpuBehind, gpuPasses.lastBusyMs, gpuPasses.collected, res_scale(), R.drawCount);  // (this fork)
+    hittrace::present(now_ns(), R.drawCount, R.perf.uploads, R.perf.uploadBytes, R.perf.uploadNs, R.perf.shaders,
+                      R.perf.dkshLoads, R.perf.shaderNs);  // (this fork, test)
     latch_res_scale();  // a new internal resolution from the next frame on
 }
 

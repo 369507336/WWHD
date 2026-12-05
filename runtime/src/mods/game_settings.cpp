@@ -631,6 +631,15 @@ void register_game() {
         if (!e || e->restart_required) continue;  // (the page applies live only)
         add(builtin_toggle("game", g.id, g.label, g.help));
     }
+    {  // (this fork) Finishing blow pause (mods/finishing_pause.cpp): one row, three choices
+        Item it;
+        it.id = "finishing-blow-pause", it.tab = "game", it.label = "Finishing blow pause", it.kind = Kind::Choice;
+        it.choices = {"Off", "Short", "Original"};
+        it.help = "The freeze when a blow defeats an enemy. Off: none. Short: at most 67 ms. Original: the game's 200 ms.";
+        it.get = [] { return float(int(mods::finishing_pause())); };
+        it.set = [](float v) { mods::manager::choose_finishing_pause(std::clamp(int(v + 0.5f), 0, 2)); };
+        add(std::move(it));
+    }
 }
 // The options of the enabled mods that ask for the item menu ("menu": true, packages.h Option): the Mods
 // tab, grouped by mod and section. Values are the manager's (packages::configure saves them in the profile,
