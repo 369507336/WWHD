@@ -60,6 +60,10 @@ otherwise. Your numbers will differ by spot and by session.
   gets that button once you let go of it. It waits 2 seconds after docking, undocking or coming back from the HOME
   menu or sleep, and stays out of the way during Prepare graphics. `WWHD_CONTROLLER_PAUSE=0` under `[dev]` turns it
   off.
+- **Peek behind the settings menu.** With the settings menu open, hold L, R, ZL and ZR together to hide it and
+  see the game as it is; let go and the menu is back where you were. The game gets none of those buttons. L and R
+  now change the menu's tabs when you let go of them, so a press that turns into the four-button hold changes
+  nothing.
 - **No more switching to the "GamePad" notice by accident.** ZL + ZR + Minus switches between the two pictures, and
   in normal play the other one is only the game's "playing on the Wii U GamePad" notice, easy to reach with ZL and
   ZR held while aiming. It now works only with developer options shown or another controller choice.

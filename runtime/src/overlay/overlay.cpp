@@ -274,6 +274,42 @@ Ui U;
 bool controller_down(int p) { return U.values[p] > 0.5f; }
 bool controller_pressed(int p) { return U.values[p] > 0.5f && U.prev[p] <= 0.5f; }
 bool navigation_pressed(int p) { return U.cap_action < 0 && !U.capture_completed && U.gamepad_navigation.pressed(U.nav_values.data(), U.nav_prev.data(), p); }
+
+// (this fork) Peek: L + R + ZL + ZR held with the menu open hides it (back on release); the menu keeps the input, so
+// nothing reaches the game. L and R switch tabs when let go, and only after a lone press: a press that becomes part
+// of the four (or of any other shoulder combination) switches nothing. ZL and ZR do nothing in the menu.
+struct ShoulderTaps {
+    bool clean[2] = {}, fired[2] = {};
+    bool peek = false;
+} g_taps;
+bool shoulder_down(const float* v, int p) { return v[p] > 0.5f; }
+void update_shoulders(bool open) {
+    using namespace input_map;
+    const int pads[4] = {kPadLB, kPadRB, kPadLT, kPadRT};
+    int held = 0;
+    for (int p : pads) held += shoulder_down(U.values, p);
+    const bool peek = open && held == 4 && !g_dialog_open;
+    if (peek != g_taps.peek) {
+        LOG("[overlay] peek: the menu %s", peek ? "hidden (L + R + ZL + ZR held)" : "back");
+        if (!peek) U.just_opened = true;  // (focus and the controller's place in the menu as before)
+        g_taps.peek = peek;
+    }
+    for (int i = 0; i < 2; i++) {
+        const bool now = shoulder_down(U.values, pads[i]), before = shoulder_down(U.prev, pads[i]);
+        g_taps.fired[i] = false;
+        if (now && !before) g_taps.clean[i] = held == 1;  // pressed on its own
+        else if (now && held > 1) g_taps.clean[i] = false;  // another shoulder joined
+        else if (!now && before) {
+            g_taps.fired[i] = g_taps.clean[i] && open;
+            g_taps.clean[i] = false;
+        }
+    }
+}
+// L (kPadLB) or R (kPadRB) let go after a lone press: the tab switch
+bool shoulder_tapped(int p) {
+    return U.cap_action < 0 && !U.capture_completed && U.gamepad_navigation.controller_active() &&
+           g_taps.fired[p == input_map::kPadRB ? 1 : 0];
+}
 int shown_builtin() { return ext::builtin_tab(U.tab); }  // the open tab's Tab, -1 for an added one
 
 void post_changed(std::function<void()> fn) {
@@ -3563,7 +3599,7 @@ void settings_window() {
                 return builtin == kMods && modsui::shoulder(direction);
             };
             for (int direction : {-1, +1})
-                if (navigation_pressed(direction < 0 ? input_map::kPadLB : input_map::kPadRB))
+                if (shoulder_tapped(direction < 0 ? input_map::kPadLB : input_map::kPadRB))  // (this fork: on release)
                     if (const int t = ext::shoulder(U.tab, direction, areas); t >= 0) U.select_tab = t;
         }
         if(!setup_run.rebuilding)code_mod_dialog();
@@ -3866,7 +3902,7 @@ void prepare_menu_input(ImGuiIO& io, bool open, bool mouse_used) {
     U.capture_navigation_gate.filter(U.nav_values.data(), capturing_at_start || U.capture_completed);
     const int face[4] = {input_map::face_input(input_map::kA), input_map::face_input(input_map::kB),
                           input_map::face_input(input_map::kX), input_map::face_input(input_map::kY)};
-    U.gamepad_navigation.feed(io, U.nav_values.data(), U.nav_prev.data(), open && U.cap_action < 0 && !capturing_at_start, mouse_used, face);  // the text prompt reads the controller itself
+    U.gamepad_navigation.feed(io, U.nav_values.data(), U.nav_prev.data(), open && U.cap_action < 0 && !capturing_at_start && !g_taps.peek, mouse_used, face);  // the text prompt reads the controller itself
 }
 bool pointer_shortcut(int code, bool down) {
     if (g_no_host_mouse || captures()) return false;
@@ -4124,6 +4160,7 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
         default: break;
         }
     }
+    update_shoulders(open);  // (this fork) peek and L / R taps
     prepare_menu_input(io, open, mouse_used);
     ImGui::NewFrame();
     setup_run_tick();
@@ -4135,8 +4172,8 @@ ImDrawData* frame(float pw, float ph, void (*renderer_init)()) {
     guesthud::frame();
     if (!open && !text) file_select_quit::frame(io.DisplaySize.x, io.DisplaySize.y);
     gfx::g_pip_preview=false;
-    if (open) settings_window();
-    else modsui::background(mods_host());
+    if (open && !g_taps.peek) settings_window();  // (this fork) peeking: not drawn, still open
+    else if (!open) modsui::background(mods_host());
     g_dialog_open = open && ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     {
         // the game's menu sounds for what happened in Settings this frame (menu_sounds.h)
