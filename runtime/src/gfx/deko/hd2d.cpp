@@ -41,47 +41,79 @@ constexpr int kLogHits = 300, kLogMisses = 400, kLogMisses3d = 300, kLogFallback
 std::atomic<int> g_mode{0};
 std::atomic<uint32_t> g_epoch{1};
 
+// a pack file's flags: kDds (else .png); k3d: in the pack's "3d" subfolder (v0.5.0 trial: 3D world textures, with
+// their own mips), shown only while the 3D switch is on (set_3d)
+constexpr uint8_t kDds = 1, k3d = 2;
+
 struct Pack {
     int scale = 0;
     std::string dir;
     std::once_flag scanned;
-    std::unordered_map<uint64_t, bool> files;  // key -> .dds (else .png)
+    std::unordered_map<uint64_t, uint8_t> files;  // key -> kDds | k3d (written once by scan, read-only after)
+    size_t files3d = 0;
 } g_packs[2]{{2, "sdmc:/switch/wwhd/hd2d/2x"}, {4, "sdmc:/switch/wwhd/hd2d/4x"}};
 
 Pack& pack_of(int scale) { return g_packs[scale == 4 ? 1 : 0]; }
 
+// (v0.5.0) the 3D switch: on unless [dev] WWHD_HD2D_3D=0 (read at first use, after [dev] is applied); the debug
+// command hd2d3d changes it live
+std::atomic<int> g_3d{-1};
+bool three_d() {
+    int v = g_3d.load();
+    if (v < 0) {
+        const char* e = getenv("WWHD_HD2D_3D");
+        int want = !(e && *e == '0'), expected = -1;
+        g_3d.compare_exchange_strong(expected, want);
+        v = g_3d.load();
+    }
+    return v != 0;
+}
+
+// one folder's <key>.dds / <key>.png into pk.files (a key already there keeps its entry: the main folder wins)
+bool scan_dir(Pack& pk, const std::string& dir, uint8_t flag, size_t& png, size_t& dds, size_t& other) {
+    DIR* d = opendir(dir.c_str());
+    if (!d) return false;
+    while (dirent* e = readdir(d)) {
+        const char* n = e->d_name;
+        const size_t len = strlen(n);
+        if (!strcmp(n, ".") || !strcmp(n, "..") || !strcmp(n, "3d")) continue;
+        uint64_t key = 0;
+        bool ok = len == 20 && n[16] == '.';
+        for (size_t i = 0; ok && i < 16; i++) {
+            const char c = n[i];
+            const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+            if (v < 0) ok = false;
+            key = key << 4 | uint64_t(v < 0 ? 0 : v);
+        }
+        const bool isDds = ok && strcmp(n + 16, ".dds") == 0, isPng = ok && strcmp(n + 16, ".png") == 0;
+        if (!isDds && !isPng) {
+            other++;
+            continue;
+        }
+        auto it = pk.files.find(key);
+        if (it == pk.files.end()) {
+            pk.files[key] = uint8_t((isDds ? kDds : 0) | flag);
+            if (flag & k3d) pk.files3d++;
+        } else if (isDds && (it->second & k3d) == flag) {
+            it->second |= kDds;  // (both in one folder: the DDS)
+        }
+        (isDds ? dds : png)++;
+    }
+    closedir(d);
+    return true;
+}
+
 void scan(Pack& pk) {
     std::call_once(pk.scanned, [&pk] {
-        const char* kDir = pk.dir.c_str();
-        DIR* d = opendir(kDir);
-        if (!d) {
-            LOG("[hd2d] no %dx pack (%s)", pk.scale, kDir);
+        size_t png = 0, dds = 0, other = 0;
+        if (!scan_dir(pk, pk.dir, 0, png, dds, other)) {
+            LOG("[hd2d] no %dx pack (%s)", pk.scale, pk.dir.c_str());
             return;
         }
-        size_t png = 0, dds = 0, other = 0;
-        while (dirent* e = readdir(d)) {
-            const char* n = e->d_name;
-            const size_t len = strlen(n);
-            uint64_t key = 0;
-            bool ok = len == 20 && n[16] == '.';
-            for (size_t i = 0; ok && i < 16; i++) {
-                const char c = n[i];
-                const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-                if (v < 0) ok = false;
-                key = key << 4 | uint64_t(v < 0 ? 0 : v);
-            }
-            const bool isDds = ok && strcmp(n + 16, ".dds") == 0, isPng = ok && strcmp(n + 16, ".png") == 0;
-            if (!isDds && !isPng) {
-                other++;
-                continue;
-            }
-            auto it = pk.files.find(key);
-            if (it == pk.files.end() || isDds) pk.files[key] = isDds;  // (both: the DDS)
-            (isDds ? dds : png)++;
-        }
-        closedir(d);
-        LOG("[hd2d] %dx pack %s: %zu replacements (%zu PNG, %zu DDS; %zu other files ignored)", pk.scale, kDir, pk.files.size(), png,
-            dds, other);
+        const bool sub = scan_dir(pk, pk.dir + "/3d", k3d, png, dds, other);
+        LOG("[hd2d] %dx pack %s: %zu replacements (%zu PNG, %zu DDS; %zu other files ignored); 3d folder: %s",
+            pk.scale, pk.dir.c_str(), pk.files.size(), png, dds, other,
+            sub ? (std::to_string(pk.files3d) + " of them (3D " + (three_d() ? "on" : "off") + ")").c_str() : "none");
     });
 }
 
@@ -260,7 +292,7 @@ std::atomic<bool> g_loaderEnded{false};  // set as the loader thread's last step
 void loader_main() {
     for (;;) {
         Request rq;
-        bool isDds;
+        bool isDds, in3d;
         {
             std::unique_lock<std::mutex> lk(L.m);
             L.cv.wait(lk, [] { return L.stop || !L.queue.empty(); });
@@ -269,12 +301,14 @@ void loader_main() {
             L.queue.pop_front();
             if (rq.epoch != g_epoch.load()) continue;  // (the option changed: the queue was emptied, a late one)
             auto it = pack_of(rq.scale).files.find(rq.key);
-            isDds = it != pack_of(rq.scale).files.end() && it->second;
+            const uint8_t fl = it != pack_of(rq.scale).files.end() ? it->second : 0;
+            isDds = fl & kDds;
+            in3d = fl & k3d;
         }
         const uint64_t key = rq.key;
-        char name[96];
-        snprintf(name, sizeof name, "%s/%016llx.%s", pack_of(rq.scale).dir.c_str(), (unsigned long long)key,
-                 isDds ? "dds" : "png");
+        char name[112];
+        snprintf(name, sizeof name, "%s%s/%016llx.%s", pack_of(rq.scale).dir.c_str(), in3d ? "/3d" : "",
+                 (unsigned long long)key, isDds ? "dds" : "png");
         auto im = std::make_shared<Image>();
         im->scale = rq.scale;
         std::vector<uint8_t> file;
@@ -355,7 +389,9 @@ Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
     std::lock_guard<std::mutex> lk(L.m);
     if (L.stop) return Look::None;  // (quitting: no new work, no new thread)
     const int m = mode();  // (read again under the lock: set_hd2d changes it, the epoch and the cache together)
-    if (!m || !pack_of(m).files.count(key)) return Look::None;
+    if (!m) return Look::None;
+    const auto f = pack_of(m).files.find(key);
+    if (f == pack_of(m).files.end() || ((f->second & k3d) && !three_d())) return Look::None;
     if (auto it = L.cache.find(key); it != L.cache.end()) {
         L.lru.splice(L.lru.begin(), L.lru, it->second.at);
         out = it->second.img;
@@ -371,6 +407,15 @@ Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
         L.cv.notify_one();
     }
     return Look::Pending;
+}
+
+bool keep(uint64_t key) {
+    if (three_d()) return true;
+    const int m = mode();
+    if (!m) return true;
+    const auto& f = pack_of(m).files;  // (written once by scan before the mode could be set; read-only since)
+    const auto it = f.find(key);
+    return it == f.end() || !(it->second & k3d);
 }
 
 bool stop(int timeout_ms) {
@@ -438,13 +483,14 @@ std::string status() {
         cached = L.bytes;
         pending = L.pending.size();
     }
-    char b[256];
+    char b[320];
     snprintf(b, sizeof b, "%s: %zu replacements shown, %.1f MiB (peak %.1f, budget %zu); fallbacks %llu; loading %zu; "
-             "loader cache %.1f MiB; hits %llu, misses %llu, known misses skipped %llu",
+             "loader cache %.1f MiB; hits %llu, misses %llu, known misses skipped %llu; 3D %s (%zu files)",
              mode() ? (mode() == 4 ? "4x" : "2x") : "off", g_gpuCount, double(g_gpuBytes) / 1048576.0,
              double(g_gpuPeak) / 1048576.0, budget() >> 20, (unsigned long long)g_fallbacks, pending,
              double(cached) / 1048576.0, (unsigned long long)g_hits, (unsigned long long)g_misses,
-             (unsigned long long)g_skipped.load(std::memory_order_relaxed));
+             (unsigned long long)g_skipped.load(std::memory_order_relaxed), three_d() ? "on" : "off",
+             mode() ? pack_of(mode()).files3d : size_t(0));
     return b;
 }
 
@@ -498,4 +544,18 @@ void set_hd2d(int scale) {
 }
 int hd2d_pack_files(int scale) { return int(scanned(scale == 4 ? 4 : 2).files.size()); }
 std::string hd2d_status() { return gfxdk::hd2d::status(); }
+// (v0.5.0 trial) the packs' 3d subfolders on or off, live: every texture is checked again (a 3D replacement on screen
+// goes back to the original when off)
+bool hd2d_3d() { return gfxdk::hd2d::three_d(); }
+void set_hd2d_3d(bool on) {
+    {
+        std::lock_guard<std::mutex> lk(gfxdk::hd2d::L.m);
+        if (gfxdk::hd2d::three_d() == on) return;
+        gfxdk::hd2d::g_3d.store(on ? 1 : 0);
+        gfxdk::hd2d::g_epoch.fetch_add(1);
+        gfxdk::hd2d::reset_loader();
+    }
+    LOG("[hd2d] 3D textures (the packs' 3d folders) %s", on ? "on" : "off");
+}
+int hd2d_pack_3d_files(int scale) { return int(scanned(scale == 4 ? 4 : 2).files3d); }
 }  // namespace gfxsw

@@ -868,7 +868,7 @@ void upload_surface(Surface* s) {
         // showing this pack's replacement of these very guest bytes already: nothing to do (its decoded data may have
         // left the loader's cache meanwhile; it is not needed again)
         const bool same = s->hdKey == key0 && !s->dirty && hash == s->contentHash;
-        if (same && s->hdMode == hd2d::mode()) {
+        if (same && s->hdMode == hd2d::mode() && hd2d::keep(key0)) {  // (keep: false for a 3D one with 3D off)
             s->hdWait = 0;
             return;
         }

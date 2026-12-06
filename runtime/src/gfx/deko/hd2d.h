@@ -4,6 +4,9 @@
 // surfSize long), printed as 16 lower-case hex digits; the offline tools compute it from the game files
 // (upscale\HASH.md, outside this repository). A pack holds the texture's own channels (before its component selectors).
 // Off by default; the menu offers 2x and 4x only when their folder holds replacements (gfxsw::hd2d_pack_files).
+// (v0.5.0 trial) A pack's "3d" subfolder (hd2d/2x/3d, hd2d/4x/3d) holds 3D world textures by the same key, each with
+// its own full mip chain; they are shown while the 3D switch is on (default; [dev] WWHD_HD2D_3D=0 starts it off; debug
+// command hd2d3d 0|1 live).
 // Memory: replacements shown count against a budget (WWHD_HD2D_BUDGET_MB, [dev], default 1024) and need the heap's
 // spare memory; one that does not fit keeps the original texture, and the log says so ("[hd2d] no room").
 #pragma once
@@ -40,6 +43,9 @@ uint32_t epoch();      // changes when the option changes (textures are checked 
 // it failed to load). Render thread.
 Look lookup(uint64_t key, std::shared_ptr<const Image>& out);
 bool settled(uint64_t key);  // a Pending key has finished loading (or failed)
+// (v0.5.0 trial) a replacement shown for this key may stay: false when it is a 3D one (the pack's "3d" subfolder:
+// 3D world textures with their own mips) and the 3D switch is off (gfxsw::set_hd2d_3d). No lock.
+bool keep(uint64_t key);
 // GPU memory: room() before a replacement's image is made (bytes: its size); false logs the fallback and the key is
 // not tried again until the option changes. shown/dropped keep the total of the replacements' images.
 bool room(uint64_t key, size_t bytes, uint32_t gw, uint32_t gh);
