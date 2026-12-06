@@ -215,6 +215,8 @@ std::vector<Line> lines() {
         on_off(gamepad), !gamepad);
     add(out, kControls, tr("File select"), tr("B returns to the title screen; no Quit button."), tr("On"), false);
     add(out, kControls, tr("Shortcuts"), tr("+ in this menu: restart or quit the game, and Night mode."), tr("On"), false);
+    add(out, kControls, tr("Quit with + and Minus"), tr("Hold + and Minus together for 2 seconds to quit the game."), tr("On"),
+        false);
     add(out, kControls, tr("Menu peek"), tr("Hold L + R + ZL + ZR in this menu to see the game behind it."), tr("On"), false);
     if (buttons_changed())
         add(out, kControls, tr("Button mapping"), tr("Buttons moved from their usual places."), tr("Changed"), true);

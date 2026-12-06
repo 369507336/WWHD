@@ -24,16 +24,25 @@ here for anyone who'd like to try them and help test.
 > [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp). The recompiler, the runtime, the renderer
 > and the Switch 2 port are theirs; everything below is built on top of their work.
 
-## Coming in v0.4.0
+## What's new in v0.4.0
 
+- **New Changes tab** in the settings menu: everything this port does differently from the original game, in one
+  list, marked as a port default or your own setting.
+- **Hold + and Minus together for 2 seconds to quit** to hbmenu, from anywhere.
+- **Finishing blow pause is now Off by default:** no more 200 ms freeze when a blow defeats an enemy, which looked
+  like a stutter at high frame rates. Short and Original are in the Mods tab.
 - **A tap of Minus opens the map**, and **ZL / ZR change tabs** in the + menu.
 - **No crash after a long stay in the item menu**, and closing the settings menu with B no longer swings the sword.
 - **The game pauses when the controller goes** (on by default), and opens the system's controller screen.
 - **Shortcuts: Restart and Quit** (+ in the settings menu), greyed out for a moment so a double press can't quit.
 - **Switch wording:** messages written for the Wii U GamePad and Miiverse say what works on this port (on by default).
-- **Docked 120 fps steps down to 90 instead of 60**, as in handheld: about a third more frames in busy views.
+- **Docked 120 fps steps down to 90 instead of 60**, as in handheld: about a third more frames in busy views
+  (slightly uneven on TVs without VRR).
 - **Mods:** the boost ring and the climb wheel now show on the Switch, with a position setting; new **Camera
-  distance** and **Seamless landing** options (both off by default).
+  distance** (with its own setting for sailing) and **Seamless landing** options (both off by default).
+- **The game's main thread is 4 to 5% lighter**: five speed-ups, now on by default. No frame-rate change yet; it is
+  headroom.
+- **Every settings-menu text in all six languages**, and no more getting stuck on Quit Game when moving down a list.
 
 v0.3.0 brought dynamic resolution by frame-rate tier, the Upscaler option (SGSR by default), 1080p as the default
 in handheld too, and the end of the shadow-sync stalls. v0.2.0 brought the end of poor sessions, the shadow flicker
@@ -230,13 +239,13 @@ More testing and developer options, and the details behind each change, are in
 ## Status
 
 **Testing.** It plays well on my console, but it needs more people and more hours on it. Expect bugs. Latest
-version: v0.3.0 ([CHANGELOG-WWHD.md](CHANGELOG-WWHD.md)).
+version: v0.4.0 ([CHANGELOG-WWHD.md](CHANGELOG-WWHD.md)).
 
 Known issues:
 
 - Outdoors at 120 fps holds about 60 to 90 in handheld, depending on the spot. The limit is the CPU: the game's own
   main thread, and in busy places like Outset village the render thread.
-- The full debug capture (both sticks, a developer option, off by default) can crash the game. Don't use it for now.
+- The full debug capture at 1080p hasn't been retested since the v0.4.0 crash fix.
 - Spinning the camera and then targeting can pull the camera in slightly (also happens without this fork's changes).
 - With Link pressed hard against a wall, the camera can skip a little (likely the game's own camera collision).
 - With Camera distance on, the camera doesn't quite go back out to the set distance after targeting.

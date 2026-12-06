@@ -35,11 +35,17 @@ double ppc_frsqrte(double input) { return ppc_frsqrte_inl(input); }
 double ppc_fres(double input) { return ppc_fres_inl(input); }
 
 /* (this fork, campaign G) WWHD_FAST_PSQ (see ppc.h psq_load_l): the switch, and mode 2's check (the old slow path
- * does the work; the inline fast-cast one is compared with it). */
+ * does the work; the inline fast-cast one is compared with it). On by default on the Switch since 2026-12-06
+ * (WWHD_FAST_PSQ=0 under [dev]: off); unset elsewhere: off. */
+#ifdef __SWITCH__
+#define WWHD_FAST_DEFAULT 1 /* (2026-12-06) on by default on the Switch; 0 under [dev] turns it off */
+#else
+#define WWHD_FAST_DEFAULT 0
+#endif
 int wwhd_fast_psq = 0;
 __attribute__((constructor)) static void wwhd_fast_psq_env(void) {
     const char* e = getenv("WWHD_FAST_PSQ");
-    if (e) wwhd_fast_psq = atoi(e);
+    wwhd_fast_psq = e ? atoi(e) : WWHD_FAST_DEFAULT;
 }
 unsigned long long wwhd_fast_psq_n[2], wwhd_fast_psq_bad[2];  /* [0] loads, [1] stores (halves compared) */
 void wwhd_psq_load_check(Cpu* c, double* p0, double* p1, uint32_t ea, int w, int i) {

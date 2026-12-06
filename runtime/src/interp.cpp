@@ -1197,15 +1197,21 @@ void actor_keep(uint32_t actor) {
     g_actor_kept.push_back({actor, std::vector<uint32_t>(size / 4)});
     memcpy(g_actor_kept.back().words.data(), ppc_ptr(actor), size & ~3u);
 }
-// (this fork, campaign F) WWHD_FAST_INTERP ([dev], unset = off, as before) / debug command "fastinterp 0|1|2":
+// (this fork, campaign F) WWHD_FAST_INTERP ([dev]; unset: on on the Switch since 2026-12-06, off elsewhere; 0: off) /
+// debug command "fastinterp 0|1|2":
 // cheaper interpolation bookkeeping with the same results. 1: actors_put_back finds the changed words of a kept
 // actor by comparing 64-byte blocks first; the viewCalc hook reuses its matrix buffers instead of two heap
 // allocations per blended model; the particle hook keeps the step's "before" states in a flat table reused from
 // step to step instead of an unordered_map rebuilt (a heap node per particle) on every calc. 2: as 1, and the old
 // way runs too and every difference is counted (slower: not for timing).
+#ifdef __SWITCH__
+constexpr int kFastInterpDefault = 1;  // (2026-12-06) on by default on the Switch; 0 under [dev] turns it off
+#else
+constexpr int kFastInterpDefault = 0;
+#endif
 std::atomic<int> g_fast_interp{[] {
     const char* e = getenv("WWHD_FAST_INTERP");
-    return e ? atoi(e) : 0;
+    return e ? atoi(e) : kFastInterpDefault;
 }()};
 struct FastInterpStats { std::atomic<uint64_t> putback{0}, putback_bad{0}, ptcl{0}, ptcl_bad{0}, views{0}; };
 FastInterpStats g_fi_stats;

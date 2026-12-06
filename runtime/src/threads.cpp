@@ -1674,8 +1674,8 @@ struct MsgRing {
     }
     void clear() { head = count = 0; }
 };
-// (this fork, campaign D) The frame thread's sends may skip the queue's mutex (WWHD_FAST_SEND, [dev], off by
-// default; debug command "fastsend 0|1|2|3"). They go into the queue's inbox, a ring with one producer (the frame
+// (this fork, campaign D) The frame thread's sends may skip the queue's mutex (WWHD_FAST_SEND, [dev]; unset: on on
+// the Switch since 2026-12-06, off elsewhere; 0: off; debug command "fastsend 0|1|2|3"). They go into the queue's inbox, a ring with one producer (the frame
 // thread, t_frame_thread) that every locked operation on the queue first moves into msgs, in order. total counts
 // msgs + inbox and is changed only with a compare-exchange below the queue's limit, so the inbox never holds more
 // than the queue has room for. The frame thread then needs the mutex only to wake a sleeping receiver (or when
@@ -1700,9 +1700,14 @@ struct HQueue {
 };
 static ObjTable<HQueue> g_queues;
 
+#ifdef __SWITCH__
+static constexpr int kFastSendDefault = 1;  // (2026-12-06) on by default on the Switch; 0 under [dev] turns it off
+#else
+static constexpr int kFastSendDefault = 0;
+#endif
 static std::atomic<int> g_fast_send{[] {
     const char* e = getenv("WWHD_FAST_SEND");
-    return e ? atoi(e) : 0;
+    return e ? atoi(e) : kFastSendDefault;
 }()};
 struct FastSendStats {
     std::atomic<uint64_t> fast{0}, fastWake{0}, slowFull{0}, slowOther{0}, drained{0}, bad{0}, calls{0}, callsFrame{0};

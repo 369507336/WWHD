@@ -14,9 +14,10 @@
 // WWHD_INTERP_ENVLIGHT ([dev]): 1 = in-between passes take the light set the step's logic pass made (the tevstr
 // bytes and the per-call g_env_light bytes), as the 30 fps game shows one light set per step; 2 = check mode: the
 // full call always runs and its result is compared with the cached one and with a blend of the last two steps'
-// ("[envlight] check" lines); 0 = as before. Set to any value (or switched by the debug command "envlight [0|1|2]",
-// which takes effect at the next logic pass), every pass's settingTevStruct time is counted ("[envlight]" line
-// every 5 s). Unset and never switched: the call alone, as before.
+// ("[envlight] check" lines); 0 = as before. Unset: 1 on the Switch (since 2026-12-06), 0 elsewhere. Set to any
+// value (or switched by the debug command "envlight [0|1|2]", which takes effect at the next logic pass), the
+// "[envlight]" line with every pass's settingTevStruct time is logged every 5 s. Off and never switched: the call
+// alone, as before.
 // setLightTevColorType (02562F5C), which follows it in the draws, always runs: it writes the model DATA's
 // material colours (shared by every model of that kind, so each draw writes its own) and the light's view-space
 // position from j3dSys's view (104B45F8), which moves on in-between passes.
@@ -62,12 +63,18 @@ struct Out {  // one settingTevStruct call of the step's logic pass
                   // to step, fading or easing, gets the full call on every pass, as before)
 };
 
+#ifdef __SWITCH__
+constexpr int kDefaultMode = 1;  // (2026-12-06) on by default on the Switch; 0 under [dev] turns it off
+#else
+constexpr int kDefaultMode = 0;
+#endif
 int initial_mode() {
     const char* e = getenv("WWHD_INTERP_ENVLIGHT");
-    return e && *e ? std::clamp(atoi(e), 0, 2) : 0;
+    return e && *e ? std::clamp(atoi(e), 0, 2) : kDefaultMode;
 }
 int g_mode = initial_mode();
-bool g_counting = getenv("WWHD_INTERP_ENVLIGHT") != nullptr;
+bool g_counting = g_mode != 0 || getenv("WWHD_INTERP_ENVLIGHT") != nullptr;  // (the path below runs)
+bool g_report = getenv("WWHD_INTERP_ENVLIGHT") != nullptr;  // the "[envlight]" line (set, or the debug command)
 std::atomic<int> g_request{-1};  // the debug command's mode, taken at the next logic pass
 bool g_logic = true;             // the running pass is a logic pass
 std::vector<Out> g_cur, g_prev;  // this step's logic-pass calls, the step before's
@@ -274,6 +281,7 @@ std::string check_line(const char* what, const Check& k, double between) {
     return b;
 }
 void report() {
+    if (!g_report) return;  // (its counts start again when the debug command switches the mode)
     static uint64_t last = 0;
     const uint64_t t = now_ns();
     if (!last) last = t;
@@ -332,7 +340,8 @@ void pass_start(bool logic) {
     if (!g_counting && r < 0) return;
     if (logic && r >= 0) {
         g_mode = r;
-        g_counting = true;
+        g_counting = g_report = true;
+        g_s = Stats{};
         g_cur.clear(); g_curAt.clear(); g_prev.clear(); g_prevAt.clear();
         LOG("[envlight] mode %d from step %llu", r, (unsigned long long)interp::logic_steps() + 1);
     } else if (r >= 0) {

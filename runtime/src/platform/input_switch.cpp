@@ -16,6 +16,7 @@
 #include "../input.h"
 #include "../input_map.h"
 #include "../motion/motion.h"
+#include "../overlay/hostui.h"
 #include "../overlay/overlay.h"
 #include "../rumble.h"
 #include "background_shaders_switch.h"
@@ -321,6 +322,83 @@ bool connected_now() {
     padUpdate(&p1);
     return full_controller(hh, p1);
 }
+// (this fork, 2026-12-06) + and Minus held together for 2 s quit the game, as in PH and TMC (sw2-platform's
+// sw2_input.cpp): through hostui::quit, the settings menu's Quit Game, so the quit runs the usual shutdown. While
+// both are held neither reaches anything (the game, the Minus tap and hold, the settings menu and its Shortcuts),
+// and each stays hidden until it is released: letting go early opens nothing. A lone + or Minus waits up to
+// 120 ms for the other before it is shown; a tap shorter than that is shown for 50 ms after its release.
+// Not during Prepare graphics (its sweep drives the game): the hold is then only hidden. Other buttons held with
+// them (ZL + ZR + Minus, the menu peek) do not matter: + and Minus decide.
+namespace quit_hold {
+constexpr u64 kBits[2] = {HidNpadButton_Plus, HidNpadButton_Minus};
+constexpr u64 kMask = kBits[0] | kBits[1];
+constexpr u64 kHoldNs = 2'000'000'000ull, kGraceNs = 120'000'000ull, kTapNs = 50'000'000ull;
+struct State {
+    u64 hidden = 0;  // hidden since the hold, until each is released
+    u64 since = 0;   // when both came down (0: not both held)
+    u64 shown = 0;   // + and Minus as shown at the last update
+    u64 lone_since[2] = {}, tap_until[2] = {};
+    bool fired = false;
+};
+State g;
+// held: the controller's buttons; the result is what everything else sees
+u64 filter(u64 held, u64 now) {
+    u64 shown = held & ~kMask;
+    if ((held & kMask) == kMask) {
+        if (g.hidden != kMask) LOG("[quit] + and Minus held: hidden from the game and the menus; quit after 2 s");
+        g.hidden = kMask;
+        g.lone_since[0] = g.lone_since[1] = g.tap_until[0] = g.tap_until[1] = 0;
+        if (!g.since) {
+            g.since = now, g.fired = false;
+        } else if (!g.fired && now - g.since >= kHoldNs) {
+            g.fired = true;
+            if (prepare_graphics::running()) {
+                LOG("[quit] + and Minus held for 2 s: not during Prepare graphics");
+            } else {
+                LOG("[quit] + and Minus held for 2 s: quitting (as Quit Game)");
+                hostui::post([] { hostui::quit(); });  // after the changes posted before (as overlay.cpp's Quit)
+            }
+        }
+        g.shown = 0;
+        return shown;
+    }
+    if (g.since && !g.fired) LOG("[quit] + and Minus released before 2 s: nothing happens");
+    g.since = 0;
+    g.hidden &= held;  // a hidden button shows again once it has been released
+    for (int i = 0; i < 2; i++) {
+        const u64 b = kBits[i];
+        if (g.hidden & b) continue;
+        if (g.tap_until[i]) {
+            if (now < g.tap_until[i]) {
+                shown |= b;
+                continue;
+            }
+            g.tap_until[i] = 0;  // (up now; a new press waits as any other)
+            if (held & b) g.lone_since[i] = now;
+            continue;
+        }
+        if (held & b) {
+            if (g.shown & b) {
+                shown |= b;  // already shown: stays down until released
+            } else if (!g.lone_since[i]) {
+                g.lone_since[i] = now;
+            } else if (now - g.lone_since[i] >= kGraceNs) {
+                shown |= b;
+                g.lone_since[i] = 0;
+            }
+        } else if (g.lone_since[i]) {
+            shown |= b;  // a tap shorter than the wait: shown now, for kTapNs
+            g.tap_until[i] = now + kTapNs;
+            g.lone_since[i] = 0;
+        }
+    }
+    g.shown = shown & kMask;
+    return shown;
+}
+bool took_minus() { return g.hidden & HidNpadButton_Minus; }
+// after the controller-lost pause (which may block for a while): the hold starts again from nothing
+void reset() { g = State{}; }
+}  // namespace quit_hold
 }  // namespace
 
 void stop_rumble() {
@@ -359,6 +437,7 @@ void update() {
     // presses from the debug server (platform/debug_server.h): as if on the controller, the settings menu included
     const debugsrv::Injected injected = debugsrv::running() ? debugsrv::injected() : debugsrv::Injected{};
     held |= injected.buttons;
+    held = quit_hold::filter(held, armTicksToNs(armGetSystemTick()));  // (+ and Minus for 2 s: the quit)
     static const struct { u64 hid; uint32_t vpad; } kMap[] = {
         {HidNpadButton_A, kA},         {HidNpadButton_B, kB},          {HidNpadButton_X, kX},
         {HidNpadButton_Y, kY},         {HidNpadButton_L, kL},          {HidNpadButton_R, kR},
@@ -392,7 +471,7 @@ void update() {
                 other = true;
         } else if (down) {
             down = false;
-            if (held & kShoulders) other = true;
+            if ((held & kShoulders) || quit_hold::took_minus()) other = true;  // (taken by the + and Minus hold)
             if (!other && !overlay::is_open()) {
                 pulseUntil = now + 100000000ull;
                 // (this fork) single screen: the tap opens the menu on its MAP tab (minus_map_switch.h)
@@ -502,8 +581,10 @@ void update() {
     show_keyboard();
     // (this fork) no controller: pause and the system's controller screen (may block here until one is back)
     log_controllers(hh, p1);
-    if (controller_lost::host_tick(full_controller(hh, p1), prepare_graphics::running(), connected_now))
+    if (controller_lost::host_tick(full_controller(hh, p1), prepare_graphics::running(), connected_now)) {
         afterPause = true;
+        quit_hold::reset();
+    }
 }
 
 void set_touch(bool, float, float) {}

@@ -1,13 +1,19 @@
-/* (this fork, campaign C) WWHD_FAST_MTX: the switch of the native PSMTXConcat (ppc_mtx.h) and mode 2's check. */
+/* (this fork, campaign C) WWHD_FAST_MTX: the switch of the native PSMTXConcat (ppc_mtx.h) and mode 2's check.
+ * On by default on the Switch since 2026-12-06 (WWHD_FAST_MTX=0 under [dev]: off); unset elsewhere: off. */
 #include <stdlib.h>
 
 #include "ppc.h"
 #include "ppc_mtx.h"
 
+#ifdef __SWITCH__
+#define WWHD_FAST_DEFAULT 1 /* (2026-12-06) on by default on the Switch; 0 under [dev] turns it off */
+#else
+#define WWHD_FAST_DEFAULT 0
+#endif
 int wwhd_fast_mtx = 0;
 __attribute__((constructor)) static void wwhd_fast_mtx_env(void) {
     const char* e = getenv("WWHD_FAST_MTX");
-    if (e && PPC_MTX_NATIVE) wwhd_fast_mtx = atoi(e);
+    if (PPC_MTX_NATIVE) wwhd_fast_mtx = e ? atoi(e) : WWHD_FAST_DEFAULT;
 }
 /* per routine (concat): calls checked, calls with a difference, words / register halves that differ */
 unsigned long long wwhd_fast_mtx_n[1], wwhd_fast_mtx_bad[1], wwhd_fast_mtx_diff[1];

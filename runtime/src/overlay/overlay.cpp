@@ -1999,14 +1999,15 @@ void builtin_options(const std::string& id) {
             {mods::FinishingPause::kOff, "Off"}, {mods::FinishingPause::kShort, "Short"},
             {mods::FinishingPause::kOriginal, "Original"}};
         for (const auto& ch : kChoices) {
-            if (ch.p != mods::FinishingPause::kOff) flow::next(flow::check(ch.label));
-            if (radio(ch.label, now == ch.p)) {
+            const char* label = menu_i18n::tr(ch.label);
+            if (ch.p != mods::FinishingPause::kOff) flow::next(flow::check(label));
+            if (radio(label, now == ch.p)) {
                 const int choice = int(ch.p);
                 hostui::post([choice] { mods::manager::choose_finishing_pause(choice); });
             }
         }
-        help("Off: no freeze when an enemy is defeated. Short: at most 67 ms. Original: the game's 200 ms. Ordinary "
-             "hits (33 ms), bosses, the Darknut's armour and the Ice Arrow keep their own pause.");
+        help(menu_i18n::tr("Off: no freeze when an enemy is defeated. Short: at most 67 ms. Original: the game's 200 ms. "
+                           "Ordinary hits (33 ms), bosses, the Darknut's armour and the Ice Arrow keep their own pause."));
     } else if (id == "wall-climb") {
 #ifdef __SWITCH__
         stamina_wheel_rows();
