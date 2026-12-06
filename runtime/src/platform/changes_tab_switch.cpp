@@ -192,6 +192,10 @@ std::vector<Line> lines() {
                 true);
         }
     }
+    // (hd-textures) HD 2D art: off is the game's own pictures, so the line shows only when a pack is in use
+    if (const int hd = gfxsw::hd2d(); hd)
+        add(out, kPicture, tr("HD 2D art"), tr("Sharper HUD, menus, map and text, upscaled from the game's own pictures."),
+            fmt("%dx", hd), true);
 
     // ---- Controls and screens
     const bool single = screen_mode::single_screen(), gamepad = single && !input::pro_controller();
