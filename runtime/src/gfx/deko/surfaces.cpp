@@ -872,8 +872,17 @@ void upload_surface(Surface* s) {
             s->hdWait = 0;
             return;
         }
+        // (v0.5.0) these very bytes were looked up in this epoch and have no replacement: not again (no lock, no log)
+        const uint32_t ep = hd2d::epoch();
+        const bool known = s->hdNone == key0 && s->hdNoneEpoch == ep;
         std::shared_ptr<const hd2d::Image> im;
-        const hd2d::Look look = hd2d::lookup(key0, im);
+        hd2d::Look look = hd2d::Look::None;
+        if (known) hd2d::skipped();
+        else look = hd2d::lookup(key0, im);
+        if (look == hd2d::Look::None && !known) {
+            s->hdNone = key0;
+            s->hdNoneEpoch = ep;
+        }
         if (look == hd2d::Look::Ready) {
             s->hdWait = 0;
             if (apply_hd(s, *im, key0)) {
@@ -886,7 +895,7 @@ void upload_surface(Surface* s) {
             s->hdWait = look == hd2d::Look::Pending ? key0 : 0;
             // the other pack's image stays up while this pack's loads (no flash of the original on a switch)
             if (look == hd2d::Look::Pending && same) return;
-            if (look == hd2d::Look::None && hd2d::on() && s->mips == 1) hd2d::miss(key0, s->width, s->height, s->format, s->mips);
+            if (look == hd2d::Look::None && !known && hd2d::on()) hd2d::miss(key0, s->width, s->height, s->format, s->mips);
         }
         // the guest's data from here on: an HD image goes back to the guest size first
         if (s->hdKey) {

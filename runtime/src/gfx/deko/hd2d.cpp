@@ -36,7 +36,7 @@ namespace {
 
 constexpr size_t kCacheBytes = size_t(96) << 20;  // decoded images kept in CPU memory (re-uploads after eviction)
 constexpr size_t kSpareBytes = size_t(256) << 20;  // heap that must stay free after a replacement's image
-constexpr int kLogHits = 300, kLogMisses = 400, kLogFallbacks = 100;
+constexpr int kLogHits = 300, kLogMisses = 400, kLogMisses3d = 300, kLogFallbacks = 100;  // (3d: textures with mips)
 
 std::atomic<int> g_mode{0};
 std::atomic<uint32_t> g_epoch{1};
@@ -316,8 +316,9 @@ void loader_main() {
 
 // the log, each key once
 std::mutex g_logM;
-std::unordered_set<uint64_t> g_hitKeys, g_missKeys;
+std::unordered_set<uint64_t> g_hitKeys, g_missKeys, g_missKeys3d;
 uint64_t g_hits = 0, g_misses = 0;
+std::atomic<uint64_t> g_skipped{0};  // (v0.5.0) lookups saved by the surfaces' "not in the pack" memory
 
 // the replacements' images on the GPU (render thread)
 size_t g_gpuBytes = 0, g_gpuPeak = 0, g_gpuCount = 0;
@@ -439,10 +440,11 @@ std::string status() {
     }
     char b[256];
     snprintf(b, sizeof b, "%s: %zu replacements shown, %.1f MiB (peak %.1f, budget %zu); fallbacks %llu; loading %zu; "
-             "loader cache %.1f MiB; hits %llu, misses %llu", mode() ? (mode() == 4 ? "4x" : "2x") : "off", g_gpuCount,
-             double(g_gpuBytes) / 1048576.0, double(g_gpuPeak) / 1048576.0, budget() >> 20,
-             (unsigned long long)g_fallbacks, pending, double(cached) / 1048576.0, (unsigned long long)g_hits,
-             (unsigned long long)g_misses);
+             "loader cache %.1f MiB; hits %llu, misses %llu, known misses skipped %llu",
+             mode() ? (mode() == 4 ? "4x" : "2x") : "off", g_gpuCount, double(g_gpuBytes) / 1048576.0,
+             double(g_gpuPeak) / 1048576.0, budget() >> 20, (unsigned long long)g_fallbacks, pending,
+             double(cached) / 1048576.0, (unsigned long long)g_hits, (unsigned long long)g_misses,
+             (unsigned long long)g_skipped.load(std::memory_order_relaxed));
     return b;
 }
 
@@ -458,11 +460,17 @@ void hit(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, const Image& im) 
 void miss(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, uint32_t mips) {
     std::lock_guard<std::mutex> lk(g_logM);
     g_misses++;
-    if (g_missKeys.insert(key).second && g_missKeys.size() <= size_t(kLogMisses))
-        LOG("[hd2d] miss %016llx: %ux%u fmt 0x%X, %u levels (unique hits %zu, misses %zu)%s", (unsigned long long)key, gw, gh,
-            fmt, mips, g_hitKeys.size(), g_missKeys.size(),
-            g_missKeys.size() == size_t(kLogMisses) ? " (no more miss lines)" : "");
+    // textures with mips (the 3D world's) are logged apart, with their own cap: the 2D art's lines stay as they were
+    const bool mipped = mips > 1;
+    auto& keys = mipped ? g_missKeys3d : g_missKeys;
+    const size_t cap = size_t(mipped ? kLogMisses3d : kLogMisses);
+    if (keys.insert(key).second && keys.size() <= cap)
+        LOG("[hd2d] miss %016llx: %ux%u fmt 0x%X, %u levels (unique hits %zu, misses %zu%s)%s", (unsigned long long)key, gw,
+            gh, fmt, mips, g_hitKeys.size(), keys.size(), mipped ? " with mips" : "",
+            keys.size() == cap ? (mipped ? " (no more miss lines with mips)" : " (no more miss lines)") : "");
 }
+
+void skipped() { g_skipped.fetch_add(1, std::memory_order_relaxed); }
 
 }  // namespace gfxdk::hd2d
 

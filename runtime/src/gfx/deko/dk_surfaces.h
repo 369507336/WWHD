@@ -170,6 +170,10 @@ struct Surface {
     // guest size), a key whose replacement is still loading, and the option's epoch it was last checked with
     uint64_t hdKey = 0, hdWait = 0;
     uint32_t hdEpoch = 0, hdBytes = 0;  // hdBytes: the replacement image's size (hd2d's memory total)
+    // (v0.5.0) "not in the pack": the level-0 key last looked up without a replacement, and the option's epoch then;
+    // the same bytes in the same epoch are not looked up again (a texture the game re-uploads every frame)
+    uint64_t hdNone = 0;
+    uint32_t hdNoneEpoch = 0;
     int hdMode = 0;                     // the pack it came from (2 or 4)
     FormatInfo fmt;
     std::shared_ptr<GuestLayout> guest;

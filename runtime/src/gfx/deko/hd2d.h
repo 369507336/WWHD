@@ -53,8 +53,12 @@ bool active();         // on, or a replacement still shown
 // waited on a condition variable in the old program's memory (the crash on the debug restart, 5 Dec 2026)
 bool stop(int timeout_ms);
 std::string status();  // one line: mode, replacements shown and their memory, peak, fallbacks, loader cache
-// the log of hits and misses (each key once, capped); fmt: the guest's GX2 format
+// the log of hits and misses (each key once, capped; textures with mips apart, their own cap); fmt: the guest's GX2
+// format
 void hit(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, const Image& im);
 void miss(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, uint32_t mips);
+// (v0.5.0) a lookup not made: the surface remembers that these level-0 bytes have no replacement in this epoch
+// (surfaces.cpp, Surface::hdNone); counted for the status line ("known misses skipped")
+void skipped();
 
 }  // namespace gfxdk::hd2d
