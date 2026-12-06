@@ -67,6 +67,7 @@ constexpr const char* kKeySharpen = "switchSharpen";  // (local, item 7) sharpen
 constexpr const char* kKeyUpscaler = "switchUpscaler";  // (local, item 7 phase 2) the scale-up below 1080p: 0 Stretch, 1 FSR 1, 2 SGSR (the default)
 constexpr const char* kKeyBloom = "switchBloom";                 // gfxsw::bloom
 constexpr const char* kKeyHd2d = "switchHd2d";  // (hd-textures) HD 2D art "0" off (the default), "2" or "4" (gfxsw::hd2d)
+constexpr const char* kKeyHd2d3d = "switchHd2d3d";  // (v0.5.0 trial) HD world textures "0" off (the default), "2" or "4" (gfxsw::hd2d_3d)
 constexpr const char* kKeyDistanceBlur = "switchDistanceBlur";  // gfxsw::distance_blur
 // which Wii U controller the Switch controller is (Debug section): single (the GamePad, single screen; the default),
 // gamepad, pro; single <-> the others from the next start (screen_mode::single_screen)

@@ -196,6 +196,11 @@ std::vector<Line> lines() {
     if (const int hd = gfxsw::hd2d(); hd)
         add(out, kPicture, tr("HD 2D art"), tr("Sharper HUD, menus, map and text, upscaled from the game's own pictures."),
             fmt("%dx", hd), true);
+    // (v0.5.0 trial) HD world textures: the same, for the 3D world's textures
+    if (const int hd3 = gfxsw::hd2d_3d(); hd3)
+        add(out, kPicture, tr("HD world textures (trial)"),
+            tr("Sharper ground, buildings, characters and props, upscaled from the game's own textures."), fmt("%dx", hd3),
+            true);
 
     // ---- Controls and screens
     const bool single = screen_mode::single_screen(), gamepad = single && !input::pro_controller();

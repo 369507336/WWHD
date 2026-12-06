@@ -473,10 +473,14 @@ debugsrv::Reply hd2d_cmd(const debugsrv::Args& a) {
                         std::to_string(gfxsw::hd2d_pack_files(4)) + " files (" +
                         std::to_string(gfxsw::hd2d_pack_3d_files(4)) + " in 3d)");
 }
-// (v0.5.0 trial) the packs' 3d folders (3D world textures) on or off, live, for in-boot A/B; not saved
+// (v0.5.0 trial) HD world textures (the packs' 3d folders) off, 2x or 4x, live, for in-boot A/B; not saved ("1": 2x)
 debugsrv::Reply hd2d3d_cmd(const debugsrv::Args& a) {
-    if (!a.empty()) gfxsw::set_hd2d_3d(atoi(a[0].c_str()) != 0);
-    return debugsrv::ok(std::string("hd2d3d ") + (gfxsw::hd2d_3d() ? "1" : "0") + "; " + gfxsw::hd2d_status());
+    if (!a.empty()) {
+        const int v = atoi(a[0].c_str());
+        gfxsw::set_hd2d_3d(v == 1 ? 2 : v);
+    }
+    const int m3 = gfxsw::hd2d_3d();
+    return debugsrv::ok(std::string("hd2d3d ") + (m3 ? (m3 == 4 ? "4x" : "2x") : "off") + "; hd2d " + gfxsw::hd2d_status());
 }
 debugsrv::Reply dockedvrr_cmd(const debugsrv::Args& a) {
     return debugsrv::ok(interp::docked_vrr_cmd(a.empty() ? -1 : atoi(a[0].c_str())));
@@ -659,7 +663,7 @@ void start() {
                           dockedvrr_cmd);
     debugsrv::add_command("hd2d", "hd2d [0|2|4]           (test) HD 2D art off, 2x or 4x, live (not saved); its status",
                           hd2d_cmd);
-    debugsrv::add_command("hd2d3d", "hd2d3d [0|1]           (test) the packs' 3d folders (3D world textures) off/on, live",
+    debugsrv::add_command("hd2d3d", "hd2d3d [0|2|4]         (test) HD world textures (the packs' 3d folders) off, 2x or 4x, live (not saved)",
                           hd2d3d_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",
                           envlight_cmd);

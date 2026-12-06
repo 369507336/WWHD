@@ -41,8 +41,12 @@ constexpr int kLogHits = 300, kLogMisses = 400, kLogMisses3d = 300, kLogFallback
 std::atomic<int> g_mode{0};
 std::atomic<uint32_t> g_epoch{1};
 
+// (v0.5.0 trial) HD world textures: 0 off (the default), 2 or 4: the pack whose "3d" subfolder is used, chosen apart
+// from the 2D art's (g_mode)
+std::atomic<int> g_mode3d{0};
+
 // a pack file's flags: kDds (else .png); k3d: in the pack's "3d" subfolder (v0.5.0 trial: 3D world textures, with
-// their own mips), shown only while the 3D switch is on (set_3d)
+// their own mips), used by the world textures' choice (g_mode3d), not the 2D art's
 constexpr uint8_t kDds = 1, k3d = 2;
 
 struct Pack {
@@ -54,20 +58,6 @@ struct Pack {
 } g_packs[2]{{2, "sdmc:/switch/wwhd/hd2d/2x"}, {4, "sdmc:/switch/wwhd/hd2d/4x"}};
 
 Pack& pack_of(int scale) { return g_packs[scale == 4 ? 1 : 0]; }
-
-// (v0.5.0) the 3D switch: on unless [dev] WWHD_HD2D_3D=0 (read at first use, after [dev] is applied); the debug
-// command hd2d3d changes it live
-std::atomic<int> g_3d{-1};
-bool three_d() {
-    int v = g_3d.load();
-    if (v < 0) {
-        const char* e = getenv("WWHD_HD2D_3D");
-        int want = !(e && *e == '0'), expected = -1;
-        g_3d.compare_exchange_strong(expected, want);
-        v = g_3d.load();
-    }
-    return v != 0;
-}
 
 // one folder's <key>.dds / <key>.png into pk.files (a key already there keeps its entry: the main folder wins)
 bool scan_dir(Pack& pk, const std::string& dir, uint8_t flag, size_t& png, size_t& dds, size_t& other) {
@@ -111,9 +101,9 @@ void scan(Pack& pk) {
             return;
         }
         const bool sub = scan_dir(pk, pk.dir + "/3d", k3d, png, dds, other);
-        LOG("[hd2d] %dx pack %s: %zu replacements (%zu PNG, %zu DDS; %zu other files ignored); 3d folder: %s",
-            pk.scale, pk.dir.c_str(), pk.files.size(), png, dds, other,
-            sub ? (std::to_string(pk.files3d) + " of them (3D " + (three_d() ? "on" : "off") + ")").c_str() : "none");
+        LOG("[hd2d] %dx pack %s: %zu replacements (%zu PNG, %zu DDS; %zu other files ignored); 3d folder (world "
+            "textures): %s", pk.scale, pk.dir.c_str(), pk.files.size(), png, dds, other,
+            sub ? (std::to_string(pk.files3d) + " of them").c_str() : "none");
     });
 }
 
@@ -368,6 +358,21 @@ size_t budget() {
     return b;
 }
 
+// the pack a key's replacement comes from with these choices (0: none): a world texture (a pack's 3d folder) from the
+// world textures' pack, any other from the 2D art's. (The files maps are written once by scan, before either choice
+// can name that pack; read-only since.)
+int pack_for(uint64_t key, int m, int m3) {
+    if (m3) {
+        const auto& f = pack_of(m3).files;
+        if (const auto it = f.find(key); it != f.end() && (it->second & k3d)) return m3;
+    }
+    if (m) {
+        const auto& f = pack_of(m).files;
+        if (const auto it = f.find(key); it != f.end() && !(it->second & k3d)) return m;
+    }
+    return 0;
+}
+
 // a new mode (L.m held): the loader's queue, pending, failed and cached images belong to the old one
 void reset_loader() {
     L.queue.clear();
@@ -381,17 +386,17 @@ void reset_loader() {
 }  // namespace
 
 int mode() { return g_mode.load(std::memory_order_relaxed); }
-bool on() { return mode() != 0; }
+int mode3d() { return g_mode3d.load(std::memory_order_relaxed); }
+bool on() { return mode() != 0 || mode3d() != 0; }
 uint32_t epoch() { return g_epoch.load(std::memory_order_relaxed); }
 
 Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
-    if (!mode()) return Look::None;
+    if (!on()) return Look::None;
     std::lock_guard<std::mutex> lk(L.m);
     if (L.stop) return Look::None;  // (quitting: no new work, no new thread)
-    const int m = mode();  // (read again under the lock: set_hd2d changes it, the epoch and the cache together)
+    // (read again under the lock: set_hd2d / set_hd2d_3d change a choice, the epoch and the cache together)
+    const int m = pack_for(key, mode(), mode3d());
     if (!m) return Look::None;
-    const auto f = pack_of(m).files.find(key);
-    if (f == pack_of(m).files.end() || ((f->second & k3d) && !three_d())) return Look::None;
     if (auto it = L.cache.find(key); it != L.cache.end()) {
         L.lru.splice(L.lru.begin(), L.lru, it->second.at);
         out = it->second.img;
@@ -409,14 +414,7 @@ Look lookup(uint64_t key, std::shared_ptr<const Image>& out) {
     return Look::Pending;
 }
 
-bool keep(uint64_t key) {
-    if (three_d()) return true;
-    const int m = mode();
-    if (!m) return true;
-    const auto& f = pack_of(m).files;  // (written once by scan before the mode could be set; read-only since)
-    const auto it = f.find(key);
-    return it == f.end() || !(it->second & k3d);
-}
+int pack_for(uint64_t key) { return pack_for(key, mode(), mode3d()); }
 
 bool stop(int timeout_ms) {
     bool started;
@@ -483,14 +481,15 @@ std::string status() {
         cached = L.bytes;
         pending = L.pending.size();
     }
-    char b[320];
+    const int m3 = mode3d();
+    char b[352];
     snprintf(b, sizeof b, "%s: %zu replacements shown, %.1f MiB (peak %.1f, budget %zu); fallbacks %llu; loading %zu; "
-             "loader cache %.1f MiB; hits %llu, misses %llu, known misses skipped %llu; 3D %s (%zu files)",
+             "loader cache %.1f MiB; hits %llu, misses %llu, known misses skipped %llu; world textures %s (%zu files)",
              mode() ? (mode() == 4 ? "4x" : "2x") : "off", g_gpuCount, double(g_gpuBytes) / 1048576.0,
              double(g_gpuPeak) / 1048576.0, budget() >> 20, (unsigned long long)g_fallbacks, pending,
              double(cached) / 1048576.0, (unsigned long long)g_hits, (unsigned long long)g_misses,
-             (unsigned long long)g_skipped.load(std::memory_order_relaxed), three_d() ? "on" : "off",
-             mode() ? pack_of(mode()).files3d : size_t(0));
+             (unsigned long long)g_skipped.load(std::memory_order_relaxed), m3 ? (m3 == 4 ? "4x" : "2x") : "off",
+             m3 ? pack_of(m3).files3d : size_t(0));
     return b;
 }
 
@@ -544,18 +543,20 @@ void set_hd2d(int scale) {
 }
 int hd2d_pack_files(int scale) { return int(scanned(scale == 4 ? 4 : 2).files.size()); }
 std::string hd2d_status() { return gfxdk::hd2d::status(); }
-// (v0.5.0 trial) the packs' 3d subfolders on or off, live: every texture is checked again (a 3D replacement on screen
-// goes back to the original when off)
-bool hd2d_3d() { return gfxdk::hd2d::three_d(); }
-void set_hd2d_3d(bool on) {
+// (v0.5.0 trial) HD world textures (the packs' 3d subfolders), apart from the 2D art: 0 off, 2 or 4; live, every
+// texture is checked again (a world texture on screen goes to the new pack's image, or back to the original)
+int hd2d_3d() { return gfxdk::hd2d::mode3d(); }
+void set_hd2d_3d(int scale) {
+    scale = scale == 2 || scale == 4 ? scale : 0;
+    if (scale && !scanned(scale).files3d) scale = 0;
     {
         std::lock_guard<std::mutex> lk(gfxdk::hd2d::L.m);
-        if (gfxdk::hd2d::three_d() == on) return;
-        gfxdk::hd2d::g_3d.store(on ? 1 : 0);
+        if (gfxdk::hd2d::g_mode3d.load() == scale) return;
         gfxdk::hd2d::g_epoch.fetch_add(1);
+        gfxdk::hd2d::g_mode3d.store(scale);
         gfxdk::hd2d::reset_loader();
     }
-    LOG("[hd2d] 3D textures (the packs' 3d folders) %s", on ? "on" : "off");
+    LOG("[hd2d] HD world textures (trial) %s", scale ? (scale == 4 ? "4x" : "2x") : "off");
 }
 int hd2d_pack_3d_files(int scale) { return int(scanned(scale == 4 ? 4 : 2).files3d); }
 }  // namespace gfxsw

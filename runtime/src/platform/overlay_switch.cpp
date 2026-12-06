@@ -435,6 +435,33 @@ void tab_picture() {
             help("Needs an HD 2D art pack in switch/wwhd/hd2d/2x or 4x on the SD card (none found).");
     }
     {
+        // (v0.5.0 trial) HD world textures: upscaled 3D world textures (ground, buildings, characters, props) from the
+        // packs' 3d folders, a choice apart from the 2D art's; Off by default, a size greyed out while its 3d folder is
+        // empty; switches live. Saved as switchHd2d3d ("0", "2" or "4"). 4x only with developer options (or while it
+        // is the setting): on the console it looked no different from 2x for about four times the memory (Tyson, 7 Dec)
+        const int cur = gfxsw::hd2d_3d(), files2 = gfxsw::hd2d_pack_3d_files(2), files4 = gfxsw::hd2d_pack_3d_files(4);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("HD world textures (trial):");
+        struct Q { int scale; const char* label; const char* tip; bool enabled; const char* id; };
+        const Q qs[] = {{0, "Off", "The game's own world textures.", true, "hd3d0"},
+                        {2, "2x", "World textures upscaled to twice their size.", files2 > 0, "hd3d2"},
+                        {4, "4x", "(Developer option) World textures upscaled to four times their size: about four "
+                                  "times the memory of 2x.", files4 > 0, "hd3d4"}};
+        for (const Q& q : qs) {
+            if (q.scale == 4 && !dev_options() && cur != 4) continue;
+            ImGui::SameLine();
+            if (radio_tip(lbl(q.label, q.id).c_str(), cur == q.scale, q.tip, q.enabled)) {
+                gfxsw::set_hd2d_3d(q.scale);
+                hostui::post([sc = q.scale] { hostui::set(kKeyHd2d3d, sc == 4 ? "4" : sc == 2 ? "2" : "0"); });
+            }
+        }
+        if (files2 > 0 || files4 > 0)
+            help("A trial: sharper ground, buildings, characters and props where the packs have them (so far only some "
+                 "places). Uses more memory than the 2D art.");
+        else
+            help("Needs world textures in switch/wwhd/hd2d/2x/3d or 4x/3d on the SD card (none found).");
+    }
+    {
         // (local) Night mode: a warm tint with less blue light for night sessions; also in the + Shortcuts popup
         bool on;
         if (check(lbl("Night mode:", "night").c_str(), gfxsw::night_mode(), &on)) {

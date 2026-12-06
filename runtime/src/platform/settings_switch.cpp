@@ -343,6 +343,8 @@ void apply_at_start() {
         if (hostui::get(kKeyBloom, v) && !v.empty()) gfxsw::set_bloom(v == "1");
         if (hostui::get(kKeyHd2d, v))  // (hd-textures) "0", "2" or "4" ("1": 2x, the first test build's on); off without a pack
             gfxsw::set_hd2d(v == "4" ? 4 : v == "2" || v == "1" ? 2 : 0);
+        if (hostui::get(kKeyHd2d3d, v))  // (v0.5.0 trial) HD world textures "0", "2" or "4"; off without a pack's 3d folder
+            gfxsw::set_hd2d_3d(v == "4" ? 4 : v == "2" ? 2 : 0);
         if (hostui::get(kKeyDistanceBlur, v) && !v.empty()) gfxsw::set_distance_blur(v == "1");
         if (hostui::get(kKeyShaderWait, v) && !v.empty()) shader_wait::set_mode(atoi(v.c_str()));
     }
