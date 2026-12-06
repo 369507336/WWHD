@@ -31,6 +31,9 @@ otherwise. Your numbers will differ by spot and by session.
   appeared when Link held up an item that does nothing there (X with a Chu jelly), opened, drank from or caught
   something with a bottle, or set out or threw bait. These item scenes now stay without bars. Real cutscenes, the
   Wind Waker and ship warps keep theirs.
+- **No more getting stuck on Quit Game in the settings menu.** Down at the end of a list jumped to Quit Game, Up from
+  there went to the tabs, and Down from the tabs went back to Quit Game. Now Down stops at the last item, Right moves
+  to Quit Game, and Up or Left from Quit Game goes back to the item you came from. Down from the tabs enters the page.
 
 ### Wording
 
@@ -105,7 +108,16 @@ otherwise. Your numbers will differ by spot and by session.
   game freezes for 200 ms when a blow defeats an enemy, its own hit-stop. At a high frame rate this looked like a
   stutter, so by default there is now no freeze on a kill. Short keeps at most 67 ms; Original is the game's
   200 ms. Ordinary hits (33 ms), bosses, the Darknut's armour and the Ice Arrow keep their own pause. The same at
-  every frame rate.
+  every frame rate. The Mods list and the mod's page show its value (Off, Short or Original) instead of On / Off.
+
+### Changes tab
+
+- **New: the Changes tab** in the settings menu, right after Mods. A read-only list of everything this port does
+  differently from the original game, in four groups: Gameplay, Camera, Picture, Controls and screens. Each line
+  has a short description, its state and whether it is a port default or your own setting. The port's defaults
+  (such as Finishing blow pause, Switch wording, docked 90 fps, the resolution and upscaler, one screen, the
+  controller-lost pause and the menu shortcuts) are always listed; your own settings only when they differ from the
+  game. Bug fixes are not listed. In all six menu languages.
 
 ### For testers and developers
 

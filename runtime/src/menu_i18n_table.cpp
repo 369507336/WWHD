@@ -12,6 +12,8 @@ extern const Row kRows[] = {
 #include "menu_i18n_overlay.inc"
 // the Mods tab and the dialogs (mods_tab.h, mods_model.h, quit / restart dialogs, built-in code mods)
 #include "menu_i18n_mods.inc"
+// the Changes tab (platform/changes_tab_switch.cpp) and the fork's mods that had no row
+#include "menu_i18n_changes.inc"
 };
 extern const int kRowCount = int(sizeof kRows / sizeof kRows[0]);
 

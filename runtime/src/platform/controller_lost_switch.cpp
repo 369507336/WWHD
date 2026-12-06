@@ -189,4 +189,5 @@ bool host_tick(bool connected, bool blocked, bool (*connected_now)()) {
     settle_until = now_ns() + kSettleNs;
     return true;
 }
+bool pause_on() { return enabled(); }  // (Changes tab)
 }  // namespace controller_lost

@@ -3462,6 +3462,61 @@ namespace debug_switch { bool relaunch_through_loader(const char* why); }  // (l
 namespace overlay {
 namespace {
 #endif
+// (this fork, 2026-12-06) controller navigation around Quit Game. Dear ImGui treats the bottom row as the next item
+// below a page's list (the page is a flattened child), so Down at the end of a list went to Quit Game, Up from there
+// went to the tab bar and Down from the tab bar back to Quit: the controller got stuck. Now Quit Game is never a Down
+// target (Down at the last item stays there; from the tab bar it goes into the page), Right with nothing further right
+// on a page moves to Quit Game, and Up or Left from Quit Game goes back to the item it came from (in the same tab;
+// otherwise Dear ImGui's own choice). Popups and windows of their own are left alone. before(): every frame before
+// the bottom row (remembers the page item focused); after(): right after the Quit Game button (it is LastItemData).
+struct QuitNav {
+    ImGuiID from = 0;
+    ImGuiWindow* from_window = nullptr;
+    ImRect from_rect;
+    int from_tab = -1;
+    static bool ours(ImGuiWindow* menu) {
+        ImGuiContext& g = *GImGui;
+        return g.NavWindow && g.NavWindow->RootWindowForNav == menu->RootWindowForNav && g.NavLayer == ImGuiNavLayer_Main;
+    }
+    void before(ImGuiWindow* menu, ImGuiID quit, int tab) {
+        ImGuiContext& g = *GImGui;
+        if (!ours(menu) || g.NavId == 0 || g.NavId == quit || g.NavWindow == menu) return;  // a page item only
+        from = g.NavId, from_window = g.NavWindow, from_rect = g.NavWindow->NavRectRel[ImGuiNavLayer_Main], from_tab = tab;
+    }
+    void after(ImGuiWindow* menu, ImGuiID quit, int tab) {
+        ImGuiContext& g = *GImGui;
+        if (!g.NavMoveSubmitted || !ours(menu) || (g.NavMoveFlags & ImGuiNavMoveFlags_IsTabbing)) return;
+        const ImGuiDir dir = g.NavMoveDir;
+        if (g.NavId == quit) {
+            if (dir == ImGuiDir_Down || dir == ImGuiDir_Right) {  // nothing below or right of it
+                ImGui::NavMoveRequestCancel();
+                return;
+            }
+            const bool back = (dir == ImGuiDir_Up || dir == ImGuiDir_Left) && from && from_tab == tab && from_window &&
+                              from_window->Active && from_window->RootWindowForNav == menu->RootWindowForNav;
+            if (!back) return;
+            ImGui::NavMoveRequestCancel();
+            ImGui::SetFocusID(from, from_window);
+            from_window->NavRectRel[ImGuiNavLayer_Main] = from_rect;  // where it was (the page has not scrolled since)
+            ImGui::SetNavCursorVisible(true);
+            g.NavHighlightItemUnderNav = true;
+            return;
+        }
+        if (dir == ImGuiDir_Down) {
+            // Quit Game is no Down target: another result if there is one, else the focus stays where it is
+            if (g.NavMoveResultLocal.ID == quit) g.NavMoveResultLocal.Clear();
+            if (g.NavMoveResultOther.ID == quit) g.NavMoveResultOther.Clear();
+        } else if (dir == ImGuiDir_Right && g.NavWindow != menu && !g.NavMoveResultLocal.ID && !g.NavMoveResultOther.ID &&
+                   g.LastItemData.ID == quit) {
+            ImGui::NavMoveRequestCancel();
+            ImGui::SetFocusID(quit, menu);
+            ImGui::SetNavCursorVisible(true);
+            g.NavHighlightItemUnderNav = true;
+        }
+    }
+};
+QuitNav g_quit_nav;
+
 void quit_row(bool& open) {
 #ifdef __SWITCH__
     // (local) the Shortcuts popup's Night mode button (quit_dialog.h), saved as the Video tab's switch is
@@ -3478,6 +3533,9 @@ void quit_row(bool& open) {
     }();
     (void)hooked;
 #endif
+    ImGuiWindow* menu = ImGui::GetCurrentWindow();  // the settings window (the bottom row is outside the page)
+    const ImGuiID quit_id = ImGui::GetID(menu_i18n::tr(quit::kButton));
+    g_quit_nav.before(menu, quit_id, U.tab);
 #ifdef __ANDROID__
     bool close = false;
     bool ask = quit::bottom_row(true, &close);
@@ -3486,6 +3544,7 @@ void quit_row(bool& open) {
     (void)open;
     bool ask = quit::bottom_row(false, nullptr);
 #endif
+    g_quit_nav.after(menu, quit_id, U.tab);
 #ifdef __SWITCH__
     // (local) Plus while the menu is up: the Shortcuts popup
     if (!ask && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {

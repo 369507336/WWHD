@@ -39,6 +39,7 @@
 #include "../runtime.h"
 #include "../screen_mode.h"
 #include "background_shaders_switch.h"
+#include "changes_tab_switch.h"
 #include "debug_switch.h"
 #include "mod_hud_switch.h"
 #include "prepare_graphics_switch.h"
@@ -992,11 +993,12 @@ void register_ext() {
     namespace ext = overlay::ext;
     menu_i18n::set_language_source(ui_text::language_code);  // upstream's menu texts in the game's language (menu_i18n.h)
     // the Switch renderer has its own options (Switch tab); one screen, and the controller maps by position
-    // Saves, Picture, Controls, Audio, Mods, Warp, Dev (its content only with "Show developer options"),
+    // Saves, Picture, Controls, Audio, Mods, Changes, Warp, Dev (its content only with "Show developer options"),
     // Language / About
     ext::add_tab({"picture", "Video", tab_picture, nullptr}, "audio");  // (local) shown as "Video"; its id stays "picture"
     ext::add_tab({"controller", "Controls", tab_controller, nullptr}, "audio");
     ext::add_tab({"warp", "Warp", tab_warp, nullptr});
+    ext::add_tab({"changes", "Changes", changes_tab::draw, nullptr}, "warp");  // (this fork) right after Mods
     ext::add_tab({"developer", "Dev", tab_developer, nullptr});
     // Shortcuts: keyboard keys and desktop actions (full screen, screenshot); the controller column is unbound but for Home
     for (const char* id : {"graphics", "display", "controls", "shortcuts"}) ext::hide_tab(id);

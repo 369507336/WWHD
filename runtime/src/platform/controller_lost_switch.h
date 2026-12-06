@@ -21,6 +21,7 @@ bool host_tick(bool connected, bool blocked, bool (*connected_now)());
 void game_frame();  // the game's thread, at its frame boundary (interp.cpp): held here while paused
 bool muted();       // the audout thread: write silence
 bool holding();     // the watchdog: a legitimate pause, no hang reports
+bool pause_on();    // the pause is on (the default; [dev] WWHD_CONTROLLER_PAUSE=0 off): the Changes tab
 // test (debug command ctrlscreen): the pause and the screen at the next host tick, whatever is connected; version:
 // the applet's argument version (0: libnx's choice), single: its single-player mode, flag1: the private argument's
 // flag1 (the system's own launches set it), mode: 0 the controller screen, 1 the strap guide

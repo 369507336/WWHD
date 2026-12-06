@@ -1053,6 +1053,11 @@ inline bool on_controls_tab(std::string_view id) {
     return id == "mouse-camera" || id == "direct-camera" || id == "first-person";
 }
 
+// (this fork) Finishing blow pause's value, for its row and its page
+inline const char* finishing_pause_word() {
+    const auto p = mods::finishing_pause();
+    return p == mods::FinishingPause::kOff ? "Off" : p == mods::FinishingPause::kShort ? "Short" : "Original";
+}
 inline void builtin_list(Host& h) {
     if (h.builtin_code_mod_page) {  // (this fork, #121)
         bool used = false;
@@ -1073,6 +1078,7 @@ inline void builtin_list(Host& h) {
         fx.enabled = e.enabled();
         Row r = row(fx);
         std::string id = e.id;
+        if (id == "finishing-blow-pause") r.text = tr(finishing_pause_word());  // (this fork) its value, not On / Off
         row_line(id, tr(e.name), r, e.restart_required ? tr("applies after a restart") : "", false, true,
                  [id, &h](bool on) {
                      hostui::post([id, on] { mods::manager::set_enabled(id, on); });
@@ -1392,7 +1398,9 @@ inline void builtin_page(Host& h, const mods::manager::Entry& e) {
         if (id == "story-system" && on && !find_view(mods::packages::list(), mods::required::kStoryNotebook)) install_story_notebook(h);
     }
     ImGui::SameLine();
-    colored(on ? kGood : kMuted, on ? tr("On") : tr("Off"));
+    // (this fork) Finishing blow pause: its value (Off / Short / Original) beside the switch, not On / Off
+    if (id == "finishing-blow-pause") colored(on ? kGood : kMuted, tr(finishing_pause_word()));
+    else colored(on ? kGood : kMuted, on ? tr("On") : tr("Off"));
     text(tr(e.description));
     if (e.restart_required) muted(tr("Changes apply after a restart."));
     if (const char* o = getenv(e.startup_env)) muted(std::string(e.startup_env) + "=" + o + " overrides the saved choice at startup.");
