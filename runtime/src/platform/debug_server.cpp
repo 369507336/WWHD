@@ -9,6 +9,7 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>  // (local, 2026-12-07) df
 #include <unistd.h>
 
 #include <algorithm>
@@ -400,7 +401,7 @@ Reply builtin(Conn& c, const std::string& name, const Args& a, bool& handled) {
         std::string out =
             "ping\nhelp\nlog [all]              the log as it is written (all: the last 2 MiB first)\n"
             "logtext                the log text kept (the last 2 MiB)\n"
-            "get <path>\nput <path> <size>      then size bytes\nls [path]\nrm <path>\nmkdir <path>\n"
+            "get <path>\nput <path> <size>      then size bytes\nls [path]\ndf [path]              free and total space of the card\nrm <path>\nmkdir <path>\n"
             "press <buttons> [ms]   A B X Y L R ZL ZR PLUS MINUS UP DOWN LEFT RIGHT LS RS, A+B together; default 120 ms\n"
             "hold <buttons>\nrelease [buttons]\nstick <L|R> <x> <y> [ms]   -1..1, y up; 0 0 lets go\n";
         std::lock_guard<std::mutex> lk(g_cmdMu);
@@ -422,6 +423,16 @@ Reply builtin(Conn& c, const std::string& name, const Args& a, bool& handled) {
     }
     if (name == "put") return do_put(c, a);
     if (name == "ls") return do_ls(a);
+    if (name == "df") {  // (local, 2026-12-07) the SD card's free space (before a big upload)
+        const std::string p = resolve(a.empty() ? "" : a[0]);
+        struct statvfs v;
+        if (statvfs(p.c_str(), &v) != 0) return err("cannot read the free space of " + p);
+        const unsigned long long bs = v.f_frsize ? v.f_frsize : v.f_bsize;
+        char l[200];
+        snprintf(l, sizeof l, "free %llu MiB of %llu MiB (block %llu)", ((unsigned long long)v.f_bavail * bs) >> 20,
+                 ((unsigned long long)v.f_blocks * bs) >> 20, bs);
+        return ok(l);
+    }
     if (name == "rm") {
         if (a.size() != 1) return err("usage: rm <path>");
         const std::string p = resolve(a[0]);
