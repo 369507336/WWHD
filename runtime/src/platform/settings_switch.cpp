@@ -193,6 +193,8 @@ void save_picture() {
     hostui::set(kKeySaturation, b);
     snprintf(b, sizeof b, "%.2f", g.gamma);
     hostui::set(kKeyGamma, b);
+    snprintf(b, sizeof b, "%.2f", g.vibrance);
+    hostui::set(kKeyVibrance, b);
 }
 namespace {
 std::atomic<bool> g_captureCombo{false};
@@ -299,10 +301,11 @@ void apply_at_start() {
         any |= saved_float(kKeyContrast, g.contrast, 0.0f, 2.0f);
         any |= saved_float(kKeySaturation, g.saturation, 0.0f, 3.0f);
         any |= saved_float(kKeyGamma, g.gamma, 0.5f, 2.0f);
+        any |= saved_float(kKeyVibrance, g.vibrance, 0.0f, 1.0f);
         if (any) {
             gfxsw::set_picture_grade(g);
-            LOG("[switch] picture (settings): exposure %.2f contrast %.2f saturation %.2f gamma %.2f", g.exposure,
-                g.contrast, g.saturation, g.gamma);
+            LOG("[switch] picture (settings): exposure %.2f contrast %.2f saturation %.2f gamma %.2f vibrance %.2f",
+                g.exposure, g.contrast, g.saturation, g.gamma, g.vibrance);
         }
     }
     {

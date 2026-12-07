@@ -66,6 +66,8 @@ struct MenuTexts {
     const char* saturation;
     const char* gamma;
     const char* gammaHelp;
+    const char* vibrance;      // (local, 2026-12-07)
+    const char* vibranceHelp;
     const char* originalColours;
     const char* vivid;
     const char* anisoLabel;

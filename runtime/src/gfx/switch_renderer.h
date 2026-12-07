@@ -9,6 +9,8 @@ namespace gfxsw {
 // picture adjustments applied when presenting (neutral = 1; the Switch tab, saved in settings.ini)
 struct PictureGrade {
     float exposure = 1, contrast = 1, saturation = 1, gamma = 1;
+    // (local, 2026-12-07) vibrance 0..1 (0 off): muted colours more vivid, strong ones nearly unchanged, never clipped
+    float vibrance = 0;
 };
 PictureGrade picture_grade_now();
 void set_picture_grade(const PictureGrade& g);

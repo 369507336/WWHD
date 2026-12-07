@@ -688,6 +688,7 @@ gfxsw::PictureGrade picture_grade() {
         read("WWHD_CONTRAST", g.contrast, 0.0f, 2.0f);
         read("WWHD_SATURATION", g.saturation, 0.0f, 3.0f);
         read("WWHD_GAMMA", g.gamma, 0.5f, 2.0f);
+        read("WWHD_VIBRANCE", g.vibrance, 0.0f, 1.0f);
         return g;
     }();
     return g;
@@ -698,6 +699,7 @@ gfxsw::PictureGrade picture_grade() {
 struct PresentUbo {  // present_fsh.glsl, std140
     float grade[4];
     int32_t encode[4];  // x: encode as sRGB (sRGB TV format); y: the image is sRGB (sampling decoded it); z: unused (was FSR 1)
+    float grade2[4];    // (local) x: vibrance 0..1
 };
 // where the picture went in the window (GamePad touch, gfxsw::gamepad_touch): x, y, w, h; w 0 while the
 // GamePad picture is not the one shown
@@ -744,7 +746,8 @@ bool draw_picture(const PresentSource& src, bool capture, bool corner = false) {
     const bool exact = src.pw == uint32_t(w) && src.ph == uint32_t(h);
     // (local) encode.w: Night mode's strength in percent (0: off; never in captures, so debug pictures keep the game's colours)
     const int night = !capture && g_nightOn.load(std::memory_order_relaxed) ? g_nightStrength.load(std::memory_order_relaxed) : 0;
-    PresentUbo p{{g.exposure, g.contrast, g.saturation, g.gamma}, {encode ? 1 : 0, src.srgb ? 1 : 0, 0, night}};
+    PresentUbo p{{g.exposure, g.contrast, g.saturation, g.gamma}, {encode ? 1 : 0, src.srgb ? 1 : 0, 0, night},
+                 {g.vibrance, 0, 0, 0}};
     memcpy(u.cpu, &p, sizeof p);
     static int encoded = -1;
     if (!pad && int(encode) * 2 + int(src.srgb) != encoded) {

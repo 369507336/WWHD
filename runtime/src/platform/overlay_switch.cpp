@@ -296,6 +296,16 @@ void tab_picture() {
     done |= ImGui::IsItemDeactivatedAfterEdit();
     changed |= ImGui::SliderFloat(lbl(tx.saturation, "saturation").c_str(), &g.saturation, 0.0f, 2.0f, "%.2f");
     done |= ImGui::IsItemDeactivatedAfterEdit();
+    {
+        // (local, 2026-12-07) vibrance 0..100% (saved 0..1): muted colours more vivid, strong ones nearly unchanged
+        float pct = g.vibrance * 100.0f;
+        if (ImGui::SliderFloat(lbl(tx.vibrance, "vibrance").c_str(), &pct, 0.0f, 100.0f, "%.0f%%")) {
+            g.vibrance = std::clamp(std::round(pct) / 100.0f, 0.0f, 1.0f);
+            changed = true;
+        }
+        done |= ImGui::IsItemDeactivatedAfterEdit();
+        help(tx.vibranceHelp);
+    }
     changed |= ImGui::SliderFloat(lbl(tx.gamma, "gamma").c_str(), &g.gamma, 0.5f, 2.0f, "%.2f");
     done |= ImGui::IsItemDeactivatedAfterEdit();
     help(tx.gammaHelp);

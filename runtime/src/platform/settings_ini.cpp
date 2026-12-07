@@ -82,6 +82,7 @@ constexpr MenuVariable kMenuVariables[] = {
     {"WWHD_CONTRAST", [](const std::string& v, Settings& o) { o.push_back({switch_settings::kKeyContrast, v}); return true; }},
     {"WWHD_SATURATION", [](const std::string& v, Settings& o) { o.push_back({switch_settings::kKeySaturation, v}); return true; }},
     {"WWHD_GAMMA", [](const std::string& v, Settings& o) { o.push_back({switch_settings::kKeyGamma, v}); return true; }},
+    {"WWHD_VIBRANCE", [](const std::string& v, Settings& o) { o.push_back({switch_settings::kKeyVibrance, v}); return true; }},
     {"WWHD_RES_SCALE", [](const std::string& v, Settings& o) {  // (it fixed the scale in both modes)
          const double s = atof(v.c_str());
          if (!(s > 0)) return false;

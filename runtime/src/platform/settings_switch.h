@@ -54,6 +54,7 @@ constexpr const char* kKeyExposure = "switchExposure";
 constexpr const char* kKeyContrast = "switchContrast";
 constexpr const char* kKeySaturation = "switchSaturation";
 constexpr const char* kKeyGamma = "switchGamma";
+constexpr const char* kKeyVibrance = "switchVibrance";  // (local, 2026-12-07) 0..1, 0 (off) by default
 constexpr const char* kKeyFpsCounter = "switchFpsCounter";
 constexpr const char* kKeyCaptureCombo = "switchCaptureCombo";
 constexpr const char* kKeyShadowScale = "switchShadowScale";  // shadow map scale: "0.5" (Fast), "1" (Original, the default), "2" (High)

@@ -280,6 +280,15 @@ debugsrv::Reply fxaa(const debugsrv::Args& a) {
     if (!a.empty()) gfxsw::set_fxaa(a[0] != "0");
     return debugsrv::ok(std::string("fxaa ") + (gfxsw::fxaa() ? "on" : "off"));
 }
+// (local, 2026-12-07) "vibrance [0-100]": the Picture tab's Vibrance in percent, live, not saved (A/B, screenshots)
+debugsrv::Reply vibrance_cmd(const debugsrv::Args& a) {
+    gfxsw::PictureGrade g = gfxsw::picture_grade_now();
+    if (!a.empty()) {
+        g.vibrance = std::clamp(float(atof(a[0].c_str())) / 100.0f, 0.0f, 1.0f);
+        gfxsw::set_picture_grade(g);
+    }
+    return debugsrv::ok("vibrance " + std::to_string(int(g.vibrance * 100.0f + 0.5f)) + "%");
+}
 // (local, item 7) "sharpen [0-3]": the Picture tab's sharpening (off, Low, Medium, High), not saved
 debugsrv::Reply sharpen(const debugsrv::Args& a) {
     if (!a.empty()) gfxsw::set_sharpen_level(atoi(a[0].c_str()));
@@ -689,6 +698,7 @@ void start() {
     debugsrv::add_command("upscaler", "upscaler [0-2]         scale-up below 1080p (stretch, fsr, sgsr; not saved)", upscaler);
     debugsrv::add_command("fxaa", "fxaa [0|1]             edge smoothing (FXAA, not saved)", fxaa);
     debugsrv::add_command("sharpen", "sharpen [0-3]          sharpening before the HUD (off, low, medium, high; not saved)", sharpen);
+    debugsrv::add_command("vibrance", "vibrance [0-100]       the Picture tab's Vibrance in percent (not saved)", vibrance_cmd);
     debugsrv::add_command("stall", "stall <ms> [core] [n] [gap]  spin above the game threads (audio guard tests)", stall);
     debugsrv::add_command("evict", "evict [now | idle <n>] texture eviction: now, or after n unused frames", evict);
     debugsrv::add_command("bgshaders", "bgshaders [start]      background shaders: start / status", bgshaders);

@@ -191,6 +191,10 @@ std::vector<Line> lines() {
                             double(g.contrast), double(g.saturation), double(g.gamma)),
                 true);
         }
+        // (local, 2026-12-07) vibrance: its own line, only when on
+        if (g.vibrance > 0.004f)
+            add(out, kPicture, tr("Vibrance"), tr("Muted colours made more vivid; strong colours nearly unchanged."),
+                fmt("%d%%", int(g.vibrance * 100.0f + 0.5f)), true);
     }
     // (hd-textures) HD 2D art: off is the game's own pictures, so the line shows only when a pack is in use
     if (const int hd = gfxsw::hd2d(); hd)
