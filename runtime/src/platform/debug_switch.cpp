@@ -43,6 +43,7 @@ namespace pgo { void register_commands(); }
 #include "host.h"
 #include "settings_switch.h"
 #include "mods/readout.h"  // (this fork) camprobe, heaps
+#include "minus_map_switch.h"  // (this fork) mapstate
 
 namespace render { uint64_t frame_count(); }
 namespace envlight { void request(int mode); std::string describe(); }  // (this fork, option B) interp_envlight.cpp
@@ -510,6 +511,8 @@ debugsrv::Reply heaps_cmd(const debugsrv::Args& a) {
     if (line.empty()) return debugsrv::err("heaps: no answer from the game thread (not in play?)");
     return debugsrv::ok(line + (watch ? " (watching, the log: [readout] heaps)" : ""));
 }
+// (9 Dec 2026, read-only) the in-game menu's MAP tab: the screens' states (is a sea chart tile zoomed?)
+debugsrv::Reply mapstate_cmd(const debugsrv::Args&) { return debugsrv::ok("mapstate: " + minus_map::map_state()); }
 // (8 Dec 2026) crash hunts: the log written out every 20 ms, and the per-frame replacement lines; not saved
 debugsrv::Reply logsync_cmd(const debugsrv::Args& a) {
     if (!a.empty()) log_set_sync(atoi(a[0].c_str()) != 0);
@@ -704,6 +707,8 @@ void start() {
                           camprobe_cmd);
     debugsrv::add_command("heaps", "heaps [seconds]        (read-only) the game heaps' free space now; with seconds also logged every 0.5 s",
                           heaps_cmd);
+    debugsrv::add_command("mapstate", "mapstate               (read-only) the menu's MAP tab: UI, map screen, sea chart and its pages' states",
+                          mapstate_cmd);
     debugsrv::add_command("logsync", "logsync [0|1]          (test) crash hunts: the log written every 20 ms, replacement lines a frame",
                           logsync_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",

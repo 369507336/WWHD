@@ -15,7 +15,9 @@
 #include "minus_map_switch.h"
 
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
+#include <string>
 
 #include "guest_addr.h"
 #include "../runtime.h"
@@ -30,6 +32,15 @@ uint32_t g_saved = ~0u;  // the tab the game had, until it is put back
 int g_frames = 0;
 bool g_opened = false;
 bool g_switched = false;  // the tab switch was tried on the opening's first frame
+// (9 Dec 2026) the tab to make current again after the menu closed: + opened on MAP after a Minus tap. Closed, the
+// game keeps MAP current (+0x224), and on the next opening its tab buttons still have MAP selected, so the switch
+// to +0x228 at the opening goes to MAP again (changeActiveScreen copies a selected button into +0x228). Made
+// current in Play with the game's own switch (as before the opening, above); when that cannot run yet (a tab button
+// selected), tried again each frame in Play, and at the next opening +0x228 is held on it until the menu is open,
+// where the game switches to it (the MAP screen then slides out as with a tab button). A stage change drops it.
+uint32_t g_restore = ~0u;
+int g_restore_frames = 0;
+bool g_restore_opening = false;
 
 bool object(uint32_t p, uint32_t size) { return (p & 3) == 0 && p >= mem::kMem2Start && p <= mem::kMem2End - size; }
 uint32_t descriptor(uint32_t ui) {
@@ -119,7 +130,96 @@ void tab_frame(uint32_t ui, uint32_t d) {
     LOG("[menu] %s: tab %u -> %u (screens: items %08X, map %08X, bottles %08X)", step < 0 ? "ZL" : "ZR", tab, next,
         screen_state(ld32(ui + kUiItems)), screen_state(ld32(ui + 0x218)), screen_state(ld32(ui + kUiBottles)));
 }
+
+void restore_frame(Cpu* c, uint32_t ui) {
+    if (g_restore == ~0u) return;
+    static const uint32_t kPlay = GD(0x1049EC00), kToMenu = GD(0x1049EC84);
+    const uint32_t d = descriptor(ui);
+    if (d == kPlay) {
+        if (ld32(ui + kUiActiveTab) == g_restore) {
+            g_restore = ~0u;
+            return;
+        }
+        if (switch_to(c, ui, g_restore)) {
+            LOG("[minus] map: tab %u made current again after %d frames (the + menu opens on it)", g_restore,
+                g_restore_frames);
+            g_restore = ~0u;
+        } else if (g_restore_frames++ == 0) {
+            LOG("[minus] map: tab %u not made current yet (a tab button selected): tried each frame, else held at the"
+                " next opening", g_restore);
+        }
+        return;
+    }
+    if (d == kToMenu) {  // the menu opening with MAP still current: the game's switch made to go to the saved tab
+        st32(ui + kUiTransitionTab, g_restore);
+        if (!g_restore_opening) LOG("[minus] map: the menu opens with MAP current; tab %u held for its opening", g_restore);
+        g_restore_opening = true;
+        return;
+    }
+    if (g_restore_opening) {  // open: the game switches to the tab at +0x228 (its slide, as a tab button)
+        st32(ui + kUiTransitionTab, g_restore);
+        LOG("[minus] map: the menu is open; switching to tab %u (now %u)", g_restore, ld32(ui + kUiActiveTab));
+    }
+    g_restore = ~0u;
+}
+
+// (9 Dec 2026, read-only) the map tab's state for the "map tile zoomed at close" question: the in-game UI's state
+// and tabs, the MAP screen (+0x218) and its sea chart (+0x28, "MenuMap") and dungeon map (+0x2C), each with its
+// state machine's current state (a state descriptor's +4 is its name, "::StateID_..."), and every object the sea
+// chart points to (its first 0x800 bytes) whose state machine at +0x18 has a named current state: the tile page
+// with its ZoomIn / FullZoomIn / ZoomOut states is one of them.
+std::string state_name(uint32_t desc) {
+    if (!object(desc, 0x30)) return "";
+    const uint32_t name = ld32(desc + 4);
+    if (name < 0x10000000u || name > 0x10200000u) return "";
+    std::string out;
+    for (uint32_t i = 0; i < 48; i++) {
+        const char ch = char(ld8(name + i));
+        if (!ch) break;
+        if (ch < 32 || ch > 126) return "";
+        out += ch;
+    }
+    return out.rfind("::StateID_", 0) == 0 ? out.substr(10) : "";
+}
 }  // namespace
+
+std::string map_state() {
+    static const uint32_t kIngameUi = GD(0x101F8344);
+    const uint32_t ui = ld32(kIngameUi);
+    if (!object(ui, 0x24C)) return "no in-game UI (not in play)";
+    char buf[160];
+    std::string out;
+    snprintf(buf, sizeof buf, "ui %08X state %s tab %u next %u", ui, state_name(descriptor(ui)).c_str(),
+             ld32(ui + kUiActiveTab), ld32(ui + kUiTransitionTab));
+    out += buf;
+    const uint32_t map = ld32(ui + 0x218);
+    if (!object(map, 0x70)) return out + "; no MAP screen";
+    snprintf(buf, sizeof buf, "; map screen %08X %s", map, state_name(ld32(map + 0x18)).c_str());
+    out += buf;
+    const uint32_t chart = ld32(map + 0x28), dungeon = ld32(map + 0x2C);
+    if (object(chart, 0x800)) {
+        snprintf(buf, sizeof buf, "; sea chart %08X %s", chart, state_name(ld32(chart + 0x20)).c_str());
+        out += buf;
+        for (uint32_t off = 0x20; off < 0x800; off += 4) {
+            const uint32_t p = ld32(chart + off);
+            if (p == chart || !object(p, 0x40)) continue;
+            const std::string n = state_name(ld32(p + 0x20));
+            if (n.empty()) continue;
+            snprintf(buf, sizeof buf, "; chart+0x%X %08X %s", off, p, n.c_str());
+            out += buf;
+        }
+    }
+    if (object(dungeon, 0x930)) {
+        snprintf(buf, sizeof buf, "; dungeon map %08X %s", dungeon, state_name(ld32(dungeon + 0x20)).c_str());
+        out += buf;
+        const uint32_t floor = ld32(dungeon + 0x920);
+        if (object(floor, 0x40)) {
+            snprintf(buf, sizeof buf, " (floor map %08X %s)", floor, state_name(ld32(floor + 0x20)).c_str());
+            out += buf;
+        }
+    }
+    return out;
+}
 
 void request() { g_request.store(true, std::memory_order_relaxed); }
 void tab_request(int step) { g_tab_step.store(step < 0 ? -1 : 1, std::memory_order_relaxed); }
@@ -130,8 +230,13 @@ void frame(Cpu* c) {
     const bool ok = object(ui, 0x24C);
     if (ok) tab_frame(ui, descriptor(ui));
     else g_tab_step.store(0, std::memory_order_relaxed);
+    if (ok) restore_frame(c, ui);
+    else g_restore = ~0u;
     if (g_request.exchange(false, std::memory_order_relaxed) && ok && g_saved == ~0u && !menu(descriptor(ui))) {
-        g_saved = ld32(ui + kUiTransitionTab), g_frames = 0, g_opened = false, g_switched = false;
+        // a tab still waiting to be made current again (restore_frame) is the game's tab for this tap too
+        g_saved = g_restore != ~0u ? g_restore : ld32(ui + kUiTransitionTab), g_frames = 0, g_opened = false,
+        g_switched = false;
+        g_restore = ~0u;
         LOG("[minus] map: the menu opens on its MAP tab (the game's tab was %u)", g_saved);
         if (ld32(ui + kUiActiveTab) != kTabMap) {
             g_switched = switch_to(c, ui, kTabMap);
@@ -162,6 +267,11 @@ void frame(Cpu* c) {
             LOG("[minus] map: the tab could not be switched back (the menu opens on MAP once more)");
         st32(ui + kUiTransitionTab, g_saved);
         LOG("[minus] map: %s; the game's tab %u put back", g_opened ? "the menu closed" : "the menu did not open", g_saved);
+        // closed on MAP: the game's tab made current again, so + opens on it (restore_frame)
+        if (g_opened && g_saved <= 2 && g_saved != kTabMap && ld32(ui + kUiActiveTab) != g_saved) {
+            g_restore = g_saved, g_restore_frames = 0, g_restore_opening = false;
+            restore_frame(c, ui);
+        }
         g_saved = ~0u;
     }
 }

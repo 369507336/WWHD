@@ -726,6 +726,108 @@ void section() {
 }
 }  // namespace devsaves
 
+// (local, 9 Dec 2026) Flicker spots (Dev tab, with developer options): one button saves a portable state where the
+// game stands (states/flicker/spotNNN.wwstate, the next free number, no limit) and spotNNN.txt beside it: the time,
+// the stage, handheld or docked; then a note for the last spot (the Switch keyboard), added to its .txt. The PC
+// side fetches them all (records/tools_local/flicker_spots.py) for the shadow flicker review.
+namespace flickerspots {
+constexpr size_t kNoteSize = 49;
+std::string dir() { return ss::states_dir() + "/flicker"; }
+std::string path(int n, const char* ext) {
+    char name[32];
+    snprintf(name, sizeof name, "/spot%03d.%s", n, ext);
+    return dir() + name;
+}
+bool exists(const std::string& p) {
+    FILE* f = fopen(p.c_str(), "rb");
+    if (f) fclose(f);
+    return f != nullptr;
+}
+int next_free() {
+    for (int n = 1; n < 1000; n++)
+        if (!exists(path(n, "wwstate")) && !exists(path(n, "txt"))) return n;
+    return 0;
+}
+void append(int n, const std::string& line) {
+    if (FILE* f = fopen(path(n, "txt").c_str(), "ab")) {
+        fwrite(line.data(), 1, line.size(), f);
+        fputc('\n', f);
+        fclose(f);
+    }
+}
+std::mutex g_mu;
+std::string g_status;
+int g_last = 0;  // the last spot logged this session (its note field)
+int g_count = -1;
+
+void section() {
+    heading("Flicker spots");
+    help("Saw shadows flicker? Log spot saves a state where you stand (states/flicker/ on the SD card, no limit) with "
+         "the time and place. Then type what flickered in the note (which shadow, how often, camera moving or not).");
+    if (g_count < 0) {  // the spots already on the card, once
+        g_count = 0;
+        for (int n = 1; n < 1000; n++)
+            if (exists(path(n, "wwstate"))) g_count++;
+    }
+    if (ImGui::Button("Log spot##flickerspot")) {
+        mkdir(dir().c_str(), 0777);
+        const int n = next_free();
+        if (n) {
+            const time_t t = time(nullptr);
+            char when[64];
+            strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", localtime(&t));
+            const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
+            append(n, std::string("spot ") + std::to_string(n) + "\nwhen " + when + "\nstage " + mods::current_stage() +
+                          "\nmode " + (docked ? "docked" : "handheld"));
+            {
+                std::lock_guard<std::mutex> lk(g_mu);
+                g_status = "Spot " + std::to_string(n) + ": saving...";
+                g_last = n;
+            }
+            LOG("[flicker] spot %d: saving at stage %s (%s)", n, mods::current_stage().c_str(), docked ? "docked" : "handheld");
+            ss::request_save_portable_file(path(n, "wwstate"), [n](bool ok, const std::string& why) {
+                const ss::SlotInfo info = ss::file_info(path(n, "wwstate"));
+                if (ok) append(n, "area " + info.area);
+                else append(n, "not saved: " + why);
+                std::lock_guard<std::mutex> lk(g_mu);
+                g_status = "Spot " + std::to_string(n) + (ok ? " saved" + (info.area.empty() ? "" : " (" + info.area + ")")
+                                                              : " not saved: " + why);
+                if (ok) g_count++;
+                LOG("[flicker] %s", g_status.c_str());
+            });
+        } else {
+            std::lock_guard<std::mutex> lk(g_mu);
+            g_status = "999 spots: fetch them to the PC and delete some";
+        }
+    }
+    ImGui::SameLine();
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        ImGui::Text("%d on the card%s%s", g_count, g_status.empty() ? "" : ". ", g_status.c_str());
+    }
+    static char text[kNoteSize] = "";
+    static int text_for = 0;
+    int last;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        last = g_last;
+    }
+    if (last != text_for) {
+        text[0] = 0;
+        text_for = last;
+    }
+    ImGui::BeginDisabled(last == 0);
+    ImGui::SetNextItemWidth(-ImGui::GetStyle().ItemSpacing.x * 2);
+    if (text_entry::field("##flickernote", text, kNoteSize, 0, last ? "Note for the last spot" : nullptr) && text[0]) {
+        append(last, std::string("note ") + text);
+        std::lock_guard<std::mutex> lk(g_mu);
+        g_status = "Spot " + std::to_string(last) + " note saved";
+        LOG("[flicker] spot %d note: %s", last, text);
+    }
+    ImGui::EndDisabled();
+}
+}  // namespace flickerspots
+
 void tab_developer() {
     using namespace switch_settings;
     // (what a player sees is in their language; the options behind the checkbox are for developers, in English)
@@ -765,6 +867,7 @@ void tab_developer() {
     help(tx.devShowHelp);
     if (!dev_options()) return;
     devsaves::section();  // (local)
+    flickerspots::section();  // (local, 9 Dec 2026)
     heading("Debug server");
     {
         // the saved choice (read at start, debug_switch.cpp), not whether the server runs now
