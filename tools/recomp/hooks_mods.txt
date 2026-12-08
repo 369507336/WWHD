@@ -31,6 +31,9 @@
 @02494550 # ... after it
 @024945CC # daSt (Stalfos) head destroyed, the other branch: before the store of 6
 @024945D0 # ... after it
+# Dropped items stay (mods/dropped_items.cpp): a dropped item's wait (30 s, not 8) and the cap of waiting items
+021800F0  # daItem_c::CreateInit: the wait the item starts with (+0x772, from the constants at 100121B0)
+0217E938  # daItem_c::checkItemDisappear: the items the game would time out, counted for the cap
 # Enemy lock-on (mods/lock_on.cpp): scale only category-2 horizontal distance predicates.
 024ECCFC  # judgementButton: R3 cycles the freshly rebuilt native enemy list before state update
 @024EB4A8 # calcWeight: enemy acquisition distance, before check_distace

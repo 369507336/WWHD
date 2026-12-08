@@ -1277,8 +1277,12 @@ extern "C" void hook_025DF904(Cpu* c) {
 // camera distance mod scales the style's distances for the call (mods/camera_distance.h)
 extern "C" void hook_025028B8(Cpu* c) {
     g_follow_called = true;
-    mods::CameraDistanceScope distance(c->r[4], mods::camera_distance::kEngineFollow, false);
-    f_025028B8_orig(c);
+    const uint32_t cam = c->r[3], style = c->r[4];
+    {
+        mods::CameraDistanceScope distance(style, mods::camera_distance::kEngineFollow, false);
+        f_025028B8_orig(c);
+    }
+    mods::camera_distance_floor(cam, style);  // (2026-12-08) Minimum camera distance
 }
 
 // JPAEmitterManager::calc (particle step). The play scene steps its particles from its draw

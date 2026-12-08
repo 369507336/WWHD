@@ -13,6 +13,7 @@
 #include "camera_distance.h"
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -72,6 +73,45 @@ CameraDistanceScope::CameraDistanceScope(uint32_t style, Engine engine, bool in_
         before[logged] = v, after[logged] = s, logged++;
     }
     log_style(style, row, engine, before, after, logged);
+}
+
+// (2026-12-08) Minimum camera distance. The dCamera_c fields as followCamera writes them (build/gen, 025028B8): the
+// globe's radius at +0x3C (its angles at +0x40/+0x42), the centre at +0x44 and the eye at +0x50 (centre + globe).
+// PLACEHOLDER until the step 0 read-out (debug "camprobe", records/research/minimum_camera_distance.md): that these
+// are the fields the next step and the collision check start from. Styles left out by name: none yet (to fill
+// from the read-out and "[camera-distance] style" lines in crawl spaces, ladders and tight corridors).
+void camera_distance_floor(uint32_t cam, uint32_t style) {
+    constexpr uint32_t kRadius = 0x3C, kCentre = 0x44, kEye = 0x50;  // PLACEHOLDER (above)
+    static const char* const kLeftOut[] = {""};                         // PLACEHOLDER (above): 4-letter style names
+    const float floor = camera_distance_min();
+    if (!camera_distance_on() || floor <= 0.0f || style >= kStyleCount) return;
+    const uint32_t row = kStyles + style * kStyleSize;
+    if (ld32(row + kStyleEngine) != kEngineFollow) return;
+    char name[5] = {};
+    for (int i = 0; i < 4; i++) name[i] = char(ld8(row + i));
+    for (const char* n : kLeftOut)
+        if (*n && std::strncmp(n, name, 4) == 0) return;
+    // never past the style's own running distance, as the scope scaled it for the call
+    const float own = scaled(u32_as_f32(ld32(row + kFollow[0])), camera_distance_factor(), camera_distance_max());
+    const float want = std::min(floor, own);
+    const float r = u32_as_f32(ld32(cam + kRadius));
+    if (!(r > 1.0f && r < want)) return;
+    float d[3], len2 = 0;
+    for (int i = 0; i < 3; i++) {
+        d[i] = u32_as_f32(ld32(cam + kEye + 4 * i)) - u32_as_f32(ld32(cam + kCentre + 4 * i));
+        len2 += d[i] * d[i];
+    }
+    const float len = std::sqrt(len2);
+    if (!(len > 1.0f)) return;
+    const float k = want / len;
+    for (int i = 0; i < 3; i++)
+        st32(cam + kEye + 4 * i, f32_as_u32(u32_as_f32(ld32(cam + kCentre + 4 * i)) + d[i] * k));
+    st32(cam + kRadius, f32_as_u32(want));
+    static int logged = 0;
+    if (logged < 20) {
+        ++logged;
+        LOG("[camera-distance] minimum: style %u %.4s, radius %.0f (eye %.0f away) -> %.0f", style, name, r, len, want);
+    }
 }
 
 void camera_distance_ride_observe(uint32_t style, uint32_t cam) {

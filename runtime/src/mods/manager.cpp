@@ -97,6 +97,9 @@ const Entry catalogue[] = {
      "Short: at most 67 ms. Original: the game's own. On by default with Off; switched off, the original pause. "
      "Ordinary hits and bosses keep their own pause.",
      "WWHD_MOD_FINISHING_PAUSE", finishing_pause_changed, set_finishing_pause_changed, false, true},
+    {"dropped-items-stay", "Dropped items stay", "Gameplay",  // (this fork) dropped_items.cpp
+     "Dropped rupees, hearts and other items lie 30 seconds before they blink and vanish, instead of 8. At most 30 wait in an area; past that the oldest blink first. Items still sink in water and fall into lava or pits, and a scene change clears them.",
+     "WWHD_MOD_DROPPED_ITEMS_STAY", dropped_items_stay, set_dropped_items_stay, false, true},
 };
 std::string key(const Entry& entry) { return std::string("mod.")+entry.id+".enabled"; }
 bool player_preferences() { return !std::getenv("WWHD_NO_HOST_INPUT"); }
@@ -219,6 +222,7 @@ void load_saved() {
     number("mod.camera-distance.max", "WWHD_MOD_CAMERA_DISTANCE_MAX", 800.f, 3000.f, set_camera_distance_max);
     number("mod.camera-distance.sail", "WWHD_MOD_CAMERA_DISTANCE_SAIL", 1.f, 2.5f, set_camera_distance_sail_factor);
     number("mod.camera-distance.sail-max", "WWHD_MOD_CAMERA_DISTANCE_SAIL_MAX", 800.f, 4000.f, set_camera_distance_sail_max);
+    number("mod.camera-distance.min", "WWHD_MOD_CAMERA_DISTANCE_MIN", 0.f, 1200.f, set_camera_distance_min);  // (2026-12-08)
     std::string button;
     if (!std::getenv("WWHD_MOD_MOVE_BUTTON") && hostui::get("mod.move-speed.button", button)) {
         char* end = nullptr;

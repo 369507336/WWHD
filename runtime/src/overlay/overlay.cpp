@@ -5,6 +5,7 @@
 #include "platform/touch_options.h"
 #ifdef __SWITCH__
 #include "platform/mod_hud_switch.h"  // (this fork) the stamina wheel position
+namespace overlay_switch { bool dev_options(); }  // "Show developer options" (platform/overlay_switch.cpp)
 #endif
 #include <mutex>
 // In-game settings overlay: the Dear ImGui user interface (see overlay.h). The renderers draw the
@@ -1904,6 +1905,17 @@ void builtin_options(const std::string& id) {
              "aiming and cutscenes keep their own distance. Maximum distance: no camera goes further than "
              "this (the usual field camera is 480 while running; the big rooms' cameras, already 1250 to 1500, stay "
              "as they are).");
+#ifdef __SWITCH__
+        // (2026-12-08) Minimum distance: a developer option until the camera read-out confirms it (camera_distance.cpp)
+        if (overlay_switch::dev_options() || mods::camera_distance_min() > 0.0f) {
+            option_slider("Minimum distance (0 = off)", mods::camera_distance_min(), 0.f, 1200.f, "%.0f",
+                [](float d) { mods::set_camera_distance_min(max_step(d)); },
+                [](float d) { d = max_step(d); mods::set_camera_distance_min(d); hostui::set("mod.camera-distance.min", std::to_string(mods::camera_distance_min())); mods::packages::remember_option("camera-distance.min", mods::camera_distance_min()); });
+            help("(Developer option, trial) The field camera never comes closer than this, except where walls or "
+                 "the ground pull it in. A camera whose own distance is shorter (crawl spaces, tight corridors) keeps "
+                 "its own. Also brings the camera back out fully after targeting. 0: off.");
+        }
+#endif
         // (2026-12-05) sailing: its own distance and maximum (the boat's camera is 800 to 1000)
         option_slider("Sailing distance", mods::camera_distance_sail_factor(), 1.f, 2.5f, "%.2fx",
             [](float f) { mods::set_camera_distance_sail_factor(factor_step(f)); },

@@ -70,6 +70,9 @@ tab):
   defeats an enemy) at every frame rate. The game's own 200 ms hit-stop on a kill looks like a stutter at a high
   frame rate, and players took it for a bug (measured with `hittrace`: frames keep coming, the world holds 6 logic
   steps). Short (67 ms) and Original stay in the menu.
+- **Dropped items stay** (`dropped-items-stay`, 2026-12-08): on. A dropped item lies 30 seconds instead of 8 before
+  the game's own 2-second blink, and at most 30 wait in an area (the oldest blink first past that). Items placed in
+  the level, keys, the water mode, lava and pits, and a scene change are the game's own as before.
 
 ## Clocks
 

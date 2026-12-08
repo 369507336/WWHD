@@ -149,6 +149,9 @@ float camera_distance_sail_factor();
 void set_camera_distance_sail_factor(float f);
 float camera_distance_sail_max();
 void set_camera_distance_sail_max(float d);
+// (2026-12-08) Minimum camera distance (camera_distance.h camera_distance_floor): 0 off (the default), 300..1200
+float camera_distance_min();
+void set_camera_distance_min(float d);
 // (this fork) Finishing blow pause (finishing_pause.cpp): the freeze when a blow defeats an enemy. Off: none, Short:
 // at most 2 logic steps (67 ms), Original: the game's (6 steps, 200 ms). The mod's switch on (the default) applies
 // the choice (Off or Short); off is Original.
@@ -158,6 +161,12 @@ bool finishing_pause_changed();                 // the mod's switch (manager.cpp
 void set_finishing_pause_changed(bool on);
 FinishingPause finishing_pause_choice();        // Off or Short: what the switch on applies
 void set_finishing_pause_choice(FinishingPause p);
+// (this fork) Dropped items stay (dropped_items.cpp): a dropped item waits 30 s (not 8) before the game's own 2 s
+// blink; at most 30 wait in an area. On by default (AGENTS.md).
+bool dropped_items_stay();
+void set_dropped_items_stay(bool on);
+int dropped_items_seconds();  // how long an item waits (30; [dev] WWHD_DROPPED_ITEMS_SECONDS)
+int dropped_items_cap();      // how many wait in an area (30; [dev] WWHD_DROPPED_ITEMS_CAP)
 // Format 1 controls.json only (input_map::adopt_legacy_jump_button): the Wii U button Jump anywhere
 // used before it had an input of its own (input_map kJump). One of L3, R3, L, R, ZL, ZR (default L).
 uint32_t jump_button();

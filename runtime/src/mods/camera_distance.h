@@ -18,12 +18,15 @@ namespace camera_distance {
 constexpr float kMinFactor = 1.0f, kMaxFactor = 2.0f;
 constexpr float kMinCap = 800.0f, kMaxCap = 3000.0f, kDefaultCap = 1500.0f;
 constexpr float kMaxSailFactor = 2.5f;
+// (2026-12-08) Minimum distance: 0 off (the default), else 300 to 1200
+constexpr float kMinFloor = 300.0f, kMaxFloor = 1200.0f;
 constexpr float kMinSailCap = 800.0f, kMaxSailCap = 4000.0f, kDefaultSailCap = 2500.0f;
 enum Engine : uint32_t { kEngineFollow = 1, kEngineRide = 8, kEngineManual = 10 };
 
 inline float clamp_factor(float f) { return f == f ? std::clamp(f, kMinFactor, kMaxFactor) : kMinFactor; }
 inline float clamp_cap(float c) { return c == c ? std::clamp(c, kMinCap, kMaxCap) : kDefaultCap; }
 inline float clamp_sail_factor(float f) { return f == f ? std::clamp(f, kMinFactor, kMaxSailFactor) : kMinFactor; }
+inline float clamp_floor(float d) { return d == d && d > 0.0f ? std::clamp(d, kMinFloor, kMaxFloor) : 0.0f; }
 inline float clamp_sail_cap(float c) { return c == c ? std::clamp(c, kMinSailCap, kMaxSailCap) : kDefaultSailCap; }
 // one distance of the style table: `v` the game's, `k` the factor, `cap` the maximum. Values that are not
 // distances (the table's -100000 / -10000 "unused") stay; a distance already past the cap stays as it is.
@@ -47,6 +50,12 @@ private:
     uint32_t addr_[3] = {}, word_[3] = {};
     int n_ = 0;
 };
+
+// (2026-12-08) Minimum camera distance: after a followCamera call (true60.cpp), with the mod on and a minimum set,
+// the camera is moved out along its own line to the minimum when the engine left it closer. Never past the style's
+// own (scaled) running distance, so close-up styles keep theirs; the collision check after the engine (bumpCheck)
+// still pulls it in front of walls. `cam` the dCamera_c, `style` the follow call's style.
+void camera_distance_floor(uint32_t cam, uint32_t style);
 
 // After a rideCamera call (camera.cpp): logs the camera's actual distance (its direction globe's radius, dCamera_c
 // +0x3C) once, ~3 s after each boat style change, to check the scaled value is the one the camera keeps.

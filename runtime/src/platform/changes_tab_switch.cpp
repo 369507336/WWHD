@@ -63,11 +63,15 @@ std::string mod_value(std::string_view id) {
         std::string v = times(mods::camera_distance_factor());
         if (!same(mods::camera_distance_sail_factor(), 1.0f))
             v += ", " + fmt(tr("sailing %s"), times(mods::camera_distance_sail_factor()).c_str());
+        if (mods::camera_distance_min() > 0.0f)  // (2026-12-08)
+            v += ", " + fmt(tr("at least %.0f"), double(mods::camera_distance_min()));
         return v;
     }
     if (id == "direct-camera")
         return same(mods::camera_speed(), 1.0f) ? tr("On") : fmt(tr("speed %s"), times(mods::camera_speed()).c_str());
     if (id == "lock-on") return fmt(tr("range %s"), times(mods::lock_on_range()).c_str());
+    if (id == "dropped-items-stay")
+        return fmt(tr("%d s, at most %d"), mods::dropped_items_seconds(), mods::dropped_items_cap());
     if (id == "quick-doors") return times(float(mods::quick_doors_speed()));
     if (id == "fast-scenes") return times(float(mods::fast_scenes_speed()));
     if (id == "fast-forward") return times(float(mods::fast_forward_rate()));
