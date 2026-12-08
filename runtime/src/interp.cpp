@@ -1,5 +1,6 @@
 #include "mods/map_hud.h"
 #include "interp.h"
+#include "interp_prerun_cams.h"  // (this fork, 2026-12-09) upstream #617
 #include "dsweep.h"
 #include "mods/story_native_restore_resume.h"
 namespace interp {class NativeResumeBoundaryIssuer {public:static void after_service(Cpu*c){story_native_restore_resume::LoadWindow::service_return(c);}};}
@@ -43,7 +44,9 @@ namespace interp {class NativeResumeBoundaryIssuer {public:static void after_ser
 
 #include "interp_camera.h"
 #include "interp_fade.h"
+#include "interp_hold.h"  // (this fork, 2026-12-09) upstream #615
 #include "interp_joints.h"
+#include "interp_listener.h"  // (this fork, 2026-12-09) upstream #533
 #include "interp_nodraw.h"
 #include "interp_pacing.h"
 #include "interp_sploosh.h"
@@ -74,6 +77,7 @@ extern "C" {
 void f_025F172C_orig(Cpu* c);  // main loop body
 void f_0203593C_orig(Cpu* c);  // per-frame function (HD systems around the loop body)
 void f_020315CC_orig(Cpu* c);  // audio frame callback (JAIZelBasic::gframeProcess)
+void f_0202FA3C_orig(Cpu* c);  // HD sound player update (updateSoundPlayer)
 void f_02032FE8_orig(Cpu* c);
 void f_020357CC_orig(Cpu* c);
 void f_025EE048_orig(Cpu* c);
@@ -380,6 +384,12 @@ int dist_rule_mode() {
     static const int m = getenv("WWHD_INTERP_CAM_DIST_RULE") ? atoi(getenv("WWHD_INTERP_CAM_DIST_RULE")) : camera::kDistCollision;
     return m;
 }
+// along walls (#585): blended at the nearer distance; debug WWHD_INTERP_CAM_WALL=0 cuts them again
+// ((this fork, 2026-12-09) from upstream PR #644, interp_camera.h and its test with it)
+bool wall_blend() {
+    static const bool on = !getenv("WWHD_INTERP_CAM_WALL") || atoi(getenv("WWHD_INTERP_CAM_WALL")) != 0;
+    return on;
+}
 // what the camera's logic did this step (bumpCheck hook), per camera process
 struct CamStep {
     uint32_t cam = 0;
@@ -429,7 +439,7 @@ struct Prev {
     uint32_t cam = 0; CamState s{}; bool valid = false; bool snap = true; uint64_t snap_step = ~0ull;
     uint64_t used = 0;         // when the slot was last asked for (history_slot; 0 = unused)
     float last_step = 0;       // the camera's movement over its previous step (cam_snap)
-    bool dist_rule = true;     // the step's 10 % distance rule applies (decided with the snap)
+    int dist_mode = camera::kDistSnap;  // what the step's 10 % distance rule does (decided with the snap)
     float trim = 0;            // letterbox height (dCamera_c mTrimHeight) at the exact step
     CamState drawn{};          // the camera as camera_draw drew it on pass drawn_pass (blended or exact)
     uint64_t drawn_pass = ~0ull;
@@ -679,8 +689,34 @@ int set_exact_cull(int v) {
     const int r = g_exact_cull_req.load(std::memory_order_relaxed);
     return r < 0 ? int(exact_cull_start()) : r;
 }
+// More than one camera process drawn on a pass (the sea: two, 47C6CE10 then 47C6C2D8 on the ocean route): at 30 fps
+// the culls after a camera's draw see that camera's view in j3dSys, so the logic pass's culls after the last camera
+// see the last camera's exact view. Only the pass's first camera had the pre-run, and the culls after the second
+// camera saw the first camera's exact view (M0-RT-09: a barrel culled differently at N 2, its execute_sub in one run
+// only; the first camera moving, the second still). Each further camera of the pass gets a pre-run of its own for
+// the culling view (and its zoom ease, which advances on the pre-run); the rest of the pre-run's state (the camera
+// image put back, the shadow cascades' camera) stays the first camera's. debug: WWHD_INTERP_CULL_ALL_CAMS=0 keeps
+// the first camera's view for the whole pass (as before). (this fork, 2026-12-09) from upstream 1fd49cc2 (#617).
+static bool cull_all_cams_on() {
+    static const bool off = getenv("WWHD_INTERP_CULL_ALL_CAMS") && !atoi(getenv("WWHD_INTERP_CULL_ALL_CAMS"));
+    return !off;
+}
+prerun_cams::Cams g_prerun_cams;
 void exact_prerun(Cpu* c) {
-    if (!exact_cull_on() || !interp_on() || true60::enabled() || g_prerun_pass == g_passes) return;
+    if (!exact_cull_on() || !interp_on() || true60::enabled()) return;
+    const auto kind = g_prerun_cams.take(g_prerun_pass == g_passes, c->r[3], cull_all_cams_on());
+    if (kind == prerun_cams::Kind::None) return;
+    if (kind == prerun_cams::Kind::More) {  // a further camera: its culling view (and zoom ease) only
+        const Cpu saved = *c;
+        g_cam_prerun = true;
+        g_cam_blended = true;
+        f_024FFC40_orig(c);
+        memcpy(g_exact_view, ppc_ptr(GD(0x104B45F8)), sizeof g_exact_view);
+        g_cam_prerun = false;
+        g_cam_blended = false;
+        *c = saved;
+        return;
+    }
     const Cpu saved = *c;
     g_cam_prerun = true;
     g_cam_blended = true;  // (the sound engine keeps the record pass's camera)
@@ -1520,21 +1556,22 @@ static void camera_draw_body(Cpu* c) {
             if (!g_hold) {  // logic pass: the step's snap decision
                 p->snap = step_is_cut(p->s, cur, p->last_step);
                 p->snap_step = g_logic_steps;
-                p->dist_rule = camera::distance_rule_applies(step_info(cam, g_logic_steps), dist_rule_mode());
+                const float la = camera::dist(p->s.eye, p->s.center), lb = camera::dist(cur.eye, cur.center);
+                const camera::StepInfo info = step_info(cam, g_logic_steps);
+                p->dist_mode = camera::distance_mode(info, dist_rule_mode(), wall_blend(), la, lb);
                 static int dist_trace = getenv("WWHD_INTERP_CAM_DIST_TRACE") ? atoi(getenv("WWHD_INTERP_CAM_DIST_TRACE")) : 0;
-                if (dist_trace > 0 && !p->snap) {
-                    const float la = camera::dist(p->s.eye, p->s.center), lb = camera::dist(cur.eye, cur.center);
-                    if (camera::distance_jump(la, lb)) {
-                        dist_trace--;
-                        LOG("[interp] camera %08X step %llu: distance %.1f -> %.1f (%s)", cam, (unsigned long long)g_logic_steps, la, lb,
-                            p->dist_rule ? "drawn exactly: collision pull-in or event camera" : "blended");
-                    }
+                if (dist_trace > 0 && !p->snap && camera::distance_jump(la, lb)) {
+                    dist_trace--;
+                    LOG("[interp] camera %08X step %llu: distance %.1f -> %.1f (%s)", cam, (unsigned long long)g_logic_steps, la, lb,
+                        p->dist_mode == camera::kDistSnap   ? "drawn exactly: collision pull-in or event camera"
+                        : p->dist_mode == camera::kDistNear ? "blended at the nearer distance: along a wall"
+                                                            : "blended");
                 }
             }
             if (p->snap_step == g_logic_steps && !p->snap) {
                 // (a shaking camera: the base camera blended, the new step's shake on top)
                 const camera::Shake shake = read_shake(cam);
-                write_cam(cam, camera::blend_shaken(p->s, p->shake, cur, shake, pass_t(), p->dist_rule));
+                write_cam(cam, camera::blend_shaken(p->s, p->shake, cur, shake, pass_t(), p->dist_mode));
                 static int shake_trace = getenv("WWHD_INTERP_CAM_TRACE") ? atoi(getenv("WWHD_INTERP_CAM_TRACE")) : 0;
                 if (shake_trace > 0 && (shake.on || p->shake.on)) {
                     shake_trace--;
@@ -1679,7 +1716,8 @@ bool zoom_ease(Cpu* c, void (*orig)(Cpu*)) {
 // bumpCheck sets 0x80 (wall hit, eye placed in front of it) or 0x80000 (corner). The step's
 // camera_draw applies the 10 % distance rule (interp_camera.h) only on such steps, and for event and
 // demo cameras (style algorithm 11: mCamParam +4 -> +4; the demo object's active camera,
-// dDemo_object_c +0x84).
+// dDemo_object_c +0x84). Whether the camera's previous step had a hit too (pulled_before) tells a
+// camera following a wall from a sudden pull-in (#585).
 extern "C" void f_024FD11C_orig(Cpu* c);
 extern "C" void hook_024FD11C(Cpu* c) {
     using namespace interp;
@@ -1702,6 +1740,13 @@ extern "C" void hook_024FD11C(Cpu* c) {
         slot = &g_cam_step[0];
         for (auto& s : g_cam_step)
             if (s.step == ~0ull || (slot->step != ~0ull && s.step < slot->step)) slot = &s;
+    }
+    if (slot->cam == cam && slot->step == g_logic_steps) {
+        info.pulled = info.pulled || slot->info.pulled;  // (called again on the same step)
+        info.event = info.event || slot->info.event;
+        info.pulled_before = slot->info.pulled_before;
+    } else {
+        info.pulled_before = slot->cam == cam && slot->step + 1 == g_logic_steps && slot->info.pulled;
     }
     slot->cam = cam;
     slot->step = g_logic_steps;
@@ -2471,6 +2516,16 @@ static void after_pass(int phase) {
         }
         return;
     }
+    // test aid: WWHD_TEST_DROP_STEPS=n drops the in-between passes (the record pass included) of every n-th logic step
+    // after its logic pass, as pacing does when a step runs late, but at fixed steps (tests of what the next step's
+    // logic finds after a blended pass). (this fork, 2026-12-09) from upstream 3b16bb50 (#601).
+    static const uint64_t drop_every = getenv("WWHD_TEST_DROP_STEPS") ? strtoull(getenv("WWHD_TEST_DROP_STEPS"), nullptr, 10) : 0;
+    if (drop_every && phase == 0 && g_logic_steps % drop_every == 0) {
+        g_hold_next = false;
+        g_wait_step = g_drop_lead = false;
+        if (pacing) paced_step_done(g_step_holds);
+        return;
+    }
     if (!pacing) { g_hold_next = true; g_wait_step = g_drop_lead = false; return; }
     if (phase > 0) g_last_hold = pace_clock::now();
     const auto now = pace_clock::now();
@@ -2862,8 +2917,12 @@ static bool called_from_frame_function() {
     return lr > lo && lr < hi;
 }
 static bool hold_skip_child(int i) {
-    // children 8-14 (after the loop body: frame setup, lighting, display) run; 1, 4, 5 (HD menus and
-    // systems) and 7 are held. Child 7 (0270870C, hdSceneBoot_c::execute, called while the boot
+    // children 8-10 and 12-14 (after the loop body: frame setup, lighting, display) run; 1, 4, 5 (HD
+    // menus and systems), 7 and 11 are held (interp_hold.h).
+    // Child 11 (027199C0 -> dMesg_core_c::update 025F77B0) is the message manager's frame end: the
+    // message frame counter and the button glyph timers of message boxes; run on every pass, the glyph
+    // animations played 2x/4x/8x too fast at 60/120/240 fps ((this fork, 2026-12-09) upstream #615).
+    // Child 7 (0270870C, hdSceneBoot_c::execute, called while the boot
     // scene exists) plays the start-up loading screen (Boot_00: its parts' states and animations);
     // run on every pass it played 2x/4x/8x too fast at 60/120/240 fps (issue #300). Its draw (the
     // scene's draw delegate) still runs on every pass.
@@ -2874,8 +2933,8 @@ static bool hold_skip_child(int i) {
     // light counts of the HD light manager at *101F8A20 (+0x10..+0x1C), which dKy_setLight (child 8)
     // fills via 0273862C and child 9 hands to the renderer; held, every point light was added a
     // second time on hold passes: candle light twice as bright on every other frame at 60 fps).
-    static const uint32_t run = (getenv("WWHD_HOLD_RUN") ? (uint32_t)strtoul(getenv("WWHD_HOLD_RUN"), nullptr, 0) : 0x7F4C) | 1;
-    return interp::g_hold_frame && !(run & (1u << i)) && called_from_frame_function();
+    static const uint32_t run = getenv("WWHD_HOLD_RUN") ? (uint32_t)strtoul(getenv("WWHD_HOLD_RUN"), nullptr, 0) : interp::hold::kDefaultRunMask;
+    return interp::g_hold_frame && !interp::hold::runs_on_hold(run, i) && called_from_frame_function();
 }
 // debug: WWHD_INTERP_FADER_TRACE=n logs n changes of the HD display's fader object (*101F86B4 +0x440,
 // the stage fade dOvlpFd_startFadeInHD starts): which per-frame child, or the time between passes
@@ -3308,8 +3367,12 @@ extern "C" void hook_025E1AA4(Cpu* c) { se_stat(6); se_trace(6, c); if (interp::
 // At 40 fps two steps of three have no exact frame (blended record passes): their camera, drawn
 // blended, updates the listener (one update a step, each drawn 3/4 of a step after the previous
 // one, as the frames).
+// The exact pre-run of a blended logic pass updates it as well, before the engine's step: otherwise
+// the engine heard the previous step's camera, after a stage change the loading screen's placeholder
+// far away, and dropped a sound started by the new stage's first step (issue #533, interp_listener.h;
+// (this fork, 2026-12-09) from upstream 0539ea0d).
 extern "C" void hook_025E1B44(Cpu* c) {
-    if (interp::g_cam_blended && !interp::record_blended()) return;
+    if (!interp::listener_takes_camera(interp::g_cam_blended, interp::g_cam_prerun, interp::record_blended())) return;
     if (!interp::enabled()) {
         f_025E1B44_orig(c);
         return;
@@ -3321,7 +3384,9 @@ extern "C" void hook_025E1B44(Cpu* c) {
     c->r[4] = mtx;
     f_025E1B44_orig(c);
 }
-extern "C" void hook_02027754(Cpu* c) { if (!interp::g_cam_blended) f_02027754_orig(c); }
+extern "C" void hook_02027754(Cpu* c) {
+    if (interp::listener_takes_camera(interp::g_cam_blended, interp::g_cam_prerun, false)) f_02027754_orig(c);
+}
 
 // WWHD's audio frame callback (020315CC, from the same frame-callback table as the per-frame
 // function) advances the sound engine one game step (JAIZelBasic::gframeProcess: sequences, effect
@@ -3335,6 +3400,43 @@ extern "C" void hook_020315CC(Cpu* c) {
         done_for = g_logic_steps;
     }
     f_020315CC_orig(c);
+}
+
+// The HD sound player's update (updateSoundPlayer 0202FA3C: the NW4F players' frame with their fade
+// frames, the master and BGM faders) is a per-frame step too, called from the frame loop on every
+// displayed frame: at 60 fps every fade (pause menu duck, BGM cross-fades, stream fade-outs) ran in
+// half its time. Once per logic step, as the audio frame callback above.
+// (this fork, 2026-12-09) from upstream 3bce25d3 (v0.5.x notes of #595/#615).
+// debug: WWHD_SND_PLAYER_EVERY_PASS=1 restores the old behaviour; WWHD_SND_FADE_TRACE=FILE writes
+// a line whenever a fader volume changes: logic step, pass, whether the update ran, the volumes of
+// the master faders (TV, GamePad) and the two BGM faders (player +0x194 / +0x1AC / +0x1C4 / +0x1DC).
+extern "C" void hook_0202FA3C(Cpu* c) {
+    using namespace interp;
+    static const bool every = getenv("WWHD_SND_PLAYER_EVERY_PASS") != nullptr;
+    static uint64_t done_for = ~0ull;
+    bool run = true;
+    if (enabled() && !every) {
+        run = done_for != g_logic_steps;
+        if (run) done_for = g_logic_steps;
+    }
+    if (run) f_0202FA3C_orig(c);
+    static FILE* trace = [] {
+        const char* p = getenv("WWHD_SND_FADE_TRACE");
+        FILE* f = p ? fopen(p, "w") : nullptr;
+        if (f) setvbuf(f, nullptr, _IOLBF, 0);
+        return f;
+    }();
+    if (!trace) return;
+    static uint32_t last[4] = {~0u, ~0u, ~0u, ~0u};
+    static uint64_t passes = 0;
+    passes++;
+    uint32_t v[4];
+    for (int i = 0; i < 4; i++) v[i] = ld32(c->r[3] + 0x194 + 0x18 * i);
+    if (!memcmp(v, last, sizeof v)) return;
+    memcpy(last, v, sizeof v);
+    auto f = [](uint32_t w) { float x; memcpy(&x, &w, 4); return (double)x; };
+    fprintf(trace, "%llu %llu %d %.4f %.4f %.4f %.4f\n", (unsigned long long)g_logic_steps, (unsigned long long)passes, run ? 1 : 0,
+            f(v[0]), f(v[1]), f(v[2]), f(v[3]));
 }
 
 // J3DModel::calc (027F4D5C) was hooked only by the removed model probe (WWHD_PROBE_MODEL) and is no longer in

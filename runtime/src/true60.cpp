@@ -847,7 +847,8 @@ extern "C" void hook_025DF940(Cpu* c) {
 // re-implementations of the GameCube source with fractional smoothing and split steps.
 
 // f32 cLib_addCalc(f32* v, f32 target, f32 scale, f32 maxStep, f32 minStep)
-namespace interp { bool zoom_ease(Cpu* c, void (*orig)(Cpu*)); void fx_actor_draw(uint32_t proc, uint32_t exec, bool begin); }
+namespace interp { bool zoom_ease(Cpu* c, void (*orig)(Cpu*)); void fx_actor_draw(uint32_t proc, uint32_t exec, bool begin);
+    void kankyo_draw(uint32_t proc, bool begin); }  // (this fork, 2026-12-09) interp_kankyo.cpp, upstream #595
 extern "C" void hook_0200ECD4(Cpu* c) {
     // camera_draw's ease of the HD projection zoom: once per logic step with frame interpolation (interp.cpp)
     static const uint32_t zoom_call = GC(0x0250018C);
@@ -1214,7 +1215,11 @@ extern "C" void hook_025DF904(Cpu* c) {
     // the logic pass's draws too: replayed draws and fields blended between the steps)
     const uint32_t keep_exec = interp::enabled() && !true60::enabled() ? actor_execute_fn(proc) : 0;
     if (keep_exec) interp::fx_actor_draw(proc, keep_exec, true);
+    // (this fork, 2026-12-09, upstream #595) the environment's draw-time state once per logic step (interp_kankyo.cpp)
+    const bool ky = interp::enabled() && !true60::enabled();
+    if (ky) interp::kankyo_draw(proc, true);
     f_025DF904_orig(c);
+    if (ky) interp::kankyo_draw(proc, false);
     if (keep_exec) interp::fx_actor_draw(proc, keep_exec, false);
     if (dw) {
         static std::unordered_map<uint32_t, int> cnt;

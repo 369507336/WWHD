@@ -241,8 +241,12 @@ void tab_picture() {
         if (radio_tip(lbl(tx.fps30, "interp0").c_str(), m == 0, tx.fps30Tip)) choose(0);
         ImGui::SameLine();
         if (radio_tip(lbl(tx.fpsInterp, "interp1").c_str(), m == 1 && interp::fps() == 60, tx.fpsInterpTip)) choose(1);
-        ImGui::SameLine();
-        if (radio_tip(lbl(tx.fpsTrue60, "interp2").c_str(), m == 2, tx.fpsTrue60Tip)) choose(2);
+        // (this fork, 2026-12-09) True 60 (experimental) is a developer option now: the old mechanism upstream retired
+        // in #407 ("broken in many places"). Shown with developer options on, or while it is the setting.
+        if (dev_options() || m == 2) {
+            ImGui::SameLine();
+            if (radio_tip(lbl(tx.fpsTrue60, "interp2").c_str(), m == 2, tx.fpsTrue60Tip)) choose(2);
+        }
 #ifdef __SWITCH2__
         // (local) 40 fps: 3 refreshes per frame on the 120 Hz screen (backend.cpp asks the display for 120 Hz)
         if (radio_tip("40 fps##interp40", m == 1 && interp::fps() == 40,
