@@ -67,6 +67,7 @@ namespace interp {class NativeResumeBoundaryIssuer {public:static void after_ser
 #include "gx2/late_read_diag.h"  // (local, diagnostic) WWHD_LATE_READ_DIAG
 #include "gx2/gx2.h"
 #include "gfx/renderer.h"
+#include "mods/readout.h"  // (this fork) read-only measurements
 
 
 extern "C" {
@@ -1556,7 +1557,9 @@ extern "C" void f_024FD11C_orig(Cpu* c);
 extern "C" void hook_024FD11C(Cpu* c) {
     using namespace interp;
     const uint32_t dcam = c->r[3];
+    mods::readout::camera_before(c, dcam);  // (this fork) read-only measurements (mods/readout.h)
     f_024FD11C_orig(c);
+    mods::readout::camera_after(c, dcam);
     if (!enabled()) return;
     const uint32_t cam = ld32(dcam);
     camera::StepInfo info;

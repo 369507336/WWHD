@@ -42,6 +42,7 @@ namespace pgo { void register_commands(); }
 #include "shader_wait_switch.h"
 #include "host.h"
 #include "settings_switch.h"
+#include "mods/readout.h"  // (this fork) camprobe, heaps
 
 namespace render { uint64_t frame_count(); }
 namespace envlight { void request(int mode); std::string describe(); }  // (this fork, option B) interp_envlight.cpp
@@ -496,6 +497,19 @@ debugsrv::Reply hd2dguard_cmd(const debugsrv::Args& a) {
     if (!a.empty()) gfxsw::set_hd2d_guard(atoi(a[0].c_str()) != 0);
     return debugsrv::ok(std::string("hd2dguard ") + (gfxsw::hd2d_guard() ? "1" : "0"));
 }
+// (8 Dec 2026) read-only measurements (mods/readout.h): the camera's globe, centre and eye before and after the
+// collision check for N logic steps (the Minimum camera distance read-out), and the game heaps' free space
+debugsrv::Reply camprobe_cmd(const debugsrv::Args& a) {
+    const int steps = a.empty() ? 240 : std::clamp(atoi(a[0].c_str()), 0, 3000);
+    mods::readout::request_camera(steps);
+    return debugsrv::ok("camprobe: " + std::to_string(steps) + " logic steps (the log: [readout] cam)");
+}
+debugsrv::Reply heaps_cmd(const debugsrv::Args& a) {
+    const int watch = a.empty() ? 0 : std::clamp(atoi(a[0].c_str()), 0, 30 * 600) * 30;
+    const std::string line = mods::readout::request_heaps(watch);
+    if (line.empty()) return debugsrv::err("heaps: no answer from the game thread (not in play?)");
+    return debugsrv::ok(line + (watch ? " (watching, the log: [readout] heaps)" : ""));
+}
 // (8 Dec 2026) crash hunts: the log written out every 20 ms, and the per-frame replacement lines; not saved
 debugsrv::Reply logsync_cmd(const debugsrv::Args& a) {
     if (!a.empty()) log_set_sync(atoi(a[0].c_str()) != 0);
@@ -686,6 +700,10 @@ void start() {
                           hd2d3d_cmd);
     debugsrv::add_command("hd2dguard", "hd2dguard [0|1]        (test) replacement-image guards: 1 on (default), 0 the old behaviour",
                           hd2dguard_cmd);
+    debugsrv::add_command("camprobe", "camprobe [steps]       (read-only) camera globe/centre/eye before and after collision, a log line a step (240)",
+                          camprobe_cmd);
+    debugsrv::add_command("heaps", "heaps [seconds]        (read-only) the game heaps' free space now; with seconds also logged every 0.5 s",
+                          heaps_cmd);
     debugsrv::add_command("logsync", "logsync [0|1]          (test) crash hunts: the log written every 20 ms, replacement lines a frame",
                           logsync_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",
