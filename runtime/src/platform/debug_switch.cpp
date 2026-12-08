@@ -22,6 +22,7 @@
 #include "../game_clock.h"
 namespace gx2 { extern uint32_t g_render_thread_handle; }  // (gx2_core.cpp: rtcores)
 #include "../mods/mods.h"
+#include "../interp.h"  // (2026-12-09) the shadow triage commands
 #include "../mods/warps.h"
 #include "../hle/olv_park.h"
 #include "../runtime.h"
@@ -513,6 +514,31 @@ debugsrv::Reply heaps_cmd(const debugsrv::Args& a) {
 }
 // (9 Dec 2026, read-only) the in-game menu's MAP tab: the screens' states (is a sea chart tile zoomed?)
 debugsrv::Reply mapstate_cmd(const debugsrv::Args&) { return debugsrv::ok("mapstate: " + minus_map::map_state()); }
+// (9 Dec 2026) shadow flicker triage, all live and not saved (interp.cpp shadow_debug, interp_fx.cpp)
+debugsrv::Reply rsync_cmd(const debugsrv::Args& a) {
+    std::string add, del;
+    if (a.size() >= 2 && a[0] == "add") add = a[1];
+    else if (a.size() >= 2 && a[0] == "del") del = a[1];
+    else if (!a.empty() && (a[0] == "0" || a[0] == "1" || a[0] == "2")) shadow_debug::rsync(atoi(a[0].c_str()));
+    else if (!a.empty()) return debugsrv::err("rsync [0|1|2] | rsync add NAME | rsync del NAME");
+    const int m = shadow_debug::rsync(-1);
+    return debugsrv::ok(std::string("rsync ") + std::to_string(m) + (m == 0 ? " (fence off)" : m == 1 ? " (fence in every stage)" : " (fence in the stage list)") +
+                        "; stages " + shadow_debug::rsync_stages(add, del) + " (* this session or [dev])");
+}
+debugsrv::Reply shadowstat_cmd(const debugsrv::Args&) { return debugsrv::ok("shadowstat: " + shadow_debug::stat()); }
+debugsrv::Reply shadowsplit_cmd(const debugsrv::Args& a) {
+    const int v = interp_fx::set_split(a.empty() ? -1 : atoi(a[0].c_str()) != 0);
+    return debugsrv::ok(std::string("shadowsplit ") + (v ? "1 (split distances blended between steps)" : "0 (each step's own)"));
+}
+debugsrv::Reply exactcull_cmd(const debugsrv::Args& a) {
+    const int v = interp::set_exact_cull(a.empty() ? -1 : atoi(a[0].c_str()) != 0);
+    return debugsrv::ok(std::string("exactcull ") + (v ? "1 (the step's exact camera for culling and the cascades)" : "0 (the blended camera)"));
+}
+// (9 Dec 2026) "softchest [0|1]": the Soft chest light mod live (not saved), and what it found
+debugsrv::Reply softchest_cmd(const debugsrv::Args& a) {
+    if (!a.empty()) mods::set_soft_chest_light(atoi(a[0].c_str()) != 0);
+    return debugsrv::ok("softchest: " + mods::soft_chest_light_status());
+}
 // (8 Dec 2026) crash hunts: the log written out every 20 ms, and the per-frame replacement lines; not saved
 debugsrv::Reply logsync_cmd(const debugsrv::Args& a) {
     if (!a.empty()) log_set_sync(atoi(a[0].c_str()) != 0);
@@ -709,6 +735,11 @@ void start() {
                           heaps_cmd);
     debugsrv::add_command("mapstate", "mapstate               (read-only) the menu's MAP tab: UI, map screen, sea chart and its pages' states",
                           mapstate_cmd);
+    debugsrv::add_command("rsync", "rsync [0|1|2] | add NAME | del NAME  the shadow fence live: off, every stage, the stage list (not saved)", rsync_cmd);
+    debugsrv::add_command("shadowstat", "shadowstat             (read-only) shadow sync and fence counters since the last shadowstat; stage, switches", shadowstat_cmd);
+    debugsrv::add_command("shadowsplit", "shadowsplit [0|1]      the shadow split-distance blend between steps, live (not saved)", shadowsplit_cmd);
+    debugsrv::add_command("exactcull", "exactcull [0|1]        the exact step camera for culling and shadow cascades, live (not saved)", exactcull_cmd);
+    debugsrv::add_command("softchest", "softchest [0|1]        the Soft chest light mod live (not saved); its status", softchest_cmd);
     debugsrv::add_command("logsync", "logsync [0|1]          (test) crash hunts: the log written every 20 ms, replacement lines a frame",
                           logsync_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",

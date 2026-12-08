@@ -128,7 +128,8 @@ std::vector<Line> lines() {
         on_off(port_wording()), !port_wording());
     for (const auto& e : manager::entries()) {
         const std::string_view id = e.id;
-        const Group g = std::strcmp(e.category, "Camera") == 0 ? kCamera : kGameplay;
+        const Group g = id == "soft-chest-light" ? kPicture  // (2026-12-09) a picture change
+                        : std::strcmp(e.category, "Camera") == 0 ? kCamera : kGameplay;
         if (id == "finishing-blow-pause" || id == "port-wording") continue;  // above
         if (id == "target-letterbox") {
             // on is the game's own (bars while targeting): listed only when off

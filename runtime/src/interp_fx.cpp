@@ -2926,9 +2926,19 @@ std::mutex g_split_lock;
 std::unordered_map<uint32_t, SplitRec> g_split_dist, g_split_fade;
 thread_local bool g_in_shadow_pass = false;
 thread_local std::vector<std::pair<uint32_t, uint32_t>> g_split_put_back;
-bool split_blend_on() {
+bool split_start() {
     static const bool off = getenv("WWHD_INTERP_SHADOW_SPLIT") && !atoi(getenv("WWHD_INTERP_SHADOW_SPLIT"));
-    return !off && on(16) && !true60::enabled() && g_in_shadow_pass;
+    return !off;
+}
+// (local, 2026-12-09) debug "shadowsplit 0|1": live (-1: the start value). Safe at any moment: the drawShadowPass hook
+// puts back whatever was blended, switch or not, and the fade blend puts its values back itself.
+std::atomic<int> g_split_live{-1};
+bool split_switch() {
+    const int v = g_split_live.load(std::memory_order_relaxed);
+    return v < 0 ? split_start() : v != 0;
+}
+bool split_blend_on() {
+    return split_switch() && on(16) && !true60::enabled() && g_in_shadow_pass;
 }
 // the step's exact values `cur` (recorded); true and `out` the drawn ones when this frame blends
 bool split_blend(SplitRec& r, const std::vector<float>& cur, std::vector<float>& out, bool fade) {
@@ -2971,6 +2981,14 @@ bool split_blend(SplitRec& r, const std::vector<float>& cur, std::vector<float>&
 }  // namespace
 namespace interp_fx {
 bool in_shadow_pass() { return g_in_shadow_pass; }  // fog_pin.cpp
+bool split_on() { return split_switch() && on(16); }  // (debug "shadowsplit", "shadowstat")
+int set_split(int v) {
+    if (v >= 0) {
+        g_split_live.store(v ? 1 : 0, std::memory_order_relaxed);
+        LOG("[shadow] split blend %s (debug shadowsplit)", v ? "on" : "off");
+    }
+    return split_on();
+}
 }
 namespace shadow_sync { void job_starts(); void job_ends(); }  // (interp.cpp) the pass start waits for a running job
 extern "C" void f_02736C10_orig(Cpu*);

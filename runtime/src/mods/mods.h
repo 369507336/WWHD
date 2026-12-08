@@ -167,6 +167,11 @@ bool dropped_items_stay();
 void set_dropped_items_stay(bool on);
 int dropped_items_seconds();  // how long an item waits (30; [dev] WWHD_DROPPED_ITEMS_SECONDS)
 int dropped_items_cap();      // how many wait in an area (30; [dev] WWHD_DROPPED_ITEMS_CAP)
+// (this fork, 2026-12-09) Soft chest light (soft_chest_light.cpp): the big chest's light shaft dimmer and wider, the
+// scene darkened less, softer flash particles, more sparkles. On by default (AGENTS.md). Live.
+bool soft_chest_light();
+void set_soft_chest_light(bool on);
+std::string soft_chest_light_status();  // for the debug command "softchest"
 // Format 1 controls.json only (input_map::adopt_legacy_jump_button): the Wii U button Jump anywhere
 // used before it had an input of its own (input_map kJump). One of L3, R3, L, R, ZL, ZR (default L).
 uint32_t jump_button();

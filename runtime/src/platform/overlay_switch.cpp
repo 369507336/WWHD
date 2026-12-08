@@ -778,7 +778,7 @@ void section() {
             strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", localtime(&t));
             const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
             append(n, std::string("spot ") + std::to_string(n) + "\nwhen " + when + "\nstage " + mods::current_stage() +
-                          "\nmode " + (docked ? "docked" : "handheld"));
+                          "\nmode " + (docked ? "docked" : "handheld") + "\nshadow " + shadow_debug::brief());
             {
                 std::lock_guard<std::mutex> lk(g_mu);
                 g_status = "Spot " + std::to_string(n) + ": saving...";

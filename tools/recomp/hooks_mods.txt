@@ -34,6 +34,21 @@
 # Dropped items stay (mods/dropped_items.cpp): a dropped item's wait (30 s, not 8) and the cap of waiting items
 021800F0  # daItem_c::CreateInit: the wait the item starts with (+0x772, from the constants at 100121B0)
 0217E938  # daItem_c::checkItemDisappear: the items the game would time out, counted for the cap
+# Soft chest light (mods/soft_chest_light.cpp): the big chest's light shaft, darkening and particles
+024B54F8  # daTbox_c::execute: the flash model's base scale (after it), the shaft curve's fade-in
+@024B4C88 # effectShapeSet, before ext_brkInit: r5 the flash's colour anim (the shaft's alpha curve)
+@024B7430 # actionOpenWait: before dKy_set_allcol_ratio (f1 the darkening ratio)
+@024B72A4 # demoProc: before dKy_set_allcol_ratio (f1, every step)
+@0246A5C8 # daSbox_c (salvage chest): before dKy_set_allcol_ratio
+@0246A83C # daSbox_c darkProc: before dKy_set_allcol_ratio
+@0246A870 # ... the same
+@0246A8D0 # ... the same
+@024B6520 # OpenInit: after dPa_set 0x1F1 PAKAF (r3 the emitter)
+@024B6558 # ... 0x1F2 NAKAF
+@024B6590 # ... 0x1F3 UEF
+@024B65C8 # ... 0x1F4 TSUBU (the sparkles)
+@024B6600 # ... 0x1F6 PAKAF_SOTO
+@024B6638 # ... 0x1F5 VOLM (the haze)
 # Enemy lock-on (mods/lock_on.cpp): scale only category-2 horizontal distance predicates.
 024ECCFC  # judgementButton: R3 cycles the freshly rebuilt native enemy list before state update
 @024EB4A8 # calcWeight: enemy acquisition distance, before check_distace

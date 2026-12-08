@@ -663,9 +663,21 @@ static bool window_exact_on() {
     return !off;
 }
 namespace interp {
-bool exact_cull_on() {
+bool exact_cull_start() {
     static const bool off = getenv("WWHD_INTERP_EXACT_CULL") && !atoi(getenv("WWHD_INTERP_EXACT_CULL"));
     return !off;
+}
+// (local, 2026-12-09) debug "exactcull 0|1": live; the request takes effect at the next pass start (exact_cull_latch)
+std::atomic<int> g_exact_cull_req{-1}, g_exact_cull_now{-1};  // -1: the start value
+bool exact_cull_on() {
+    const int v = g_exact_cull_now.load(std::memory_order_relaxed);
+    return v < 0 ? exact_cull_start() : v != 0;
+}
+void exact_cull_latch() { g_exact_cull_now.store(g_exact_cull_req.load(std::memory_order_relaxed), std::memory_order_relaxed); }
+int set_exact_cull(int v) {
+    if (v >= 0) g_exact_cull_req.store(v ? 1 : 0, std::memory_order_relaxed);
+    const int r = g_exact_cull_req.load(std::memory_order_relaxed);
+    return r < 0 ? int(exact_cull_start()) : r;
 }
 void exact_prerun(Cpu* c) {
     if (!exact_cull_on() || !interp_on() || true60::enabled() || g_prerun_pass == g_passes) return;
@@ -968,16 +980,23 @@ std::atomic<uint32_t> g_running{0};      // cascade jobs (drawShadowPass) entere
 std::atomic<bool> g_child14{false};      // between child 14's start and end (main thread)
 std::atomic<uint64_t> g_late_starts{0};  // jobs that started in that window (queued in the pass before)
 std::atomic<uint64_t> g_jobs{0};         // jobs started (for the sync line: jobs a pass)
+// (local, 2026-12-09) the same counted since the last debug "shadowstat" (read and reset there)
+std::atomic<uint64_t> s_passes{0}, s_waits{0}, s_timeouts{0}, s_wait_ns{0}, s_max_ns{0}, s_jobs{0}, s_late{0};
 void job_starts() {  // worker, drawShadowPass entered
     g_jobs.fetch_add(1, std::memory_order_relaxed);
+    s_jobs.fetch_add(1, std::memory_order_relaxed);
     g_running.fetch_add(1, std::memory_order_acq_rel);
-    if (g_child14.load(std::memory_order_acquire)) g_late_starts.fetch_add(1, std::memory_order_relaxed);
+    if (g_child14.load(std::memory_order_acquire)) {
+        g_late_starts.fetch_add(1, std::memory_order_relaxed);
+        s_late.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 void job_ends() { g_running.fetch_sub(1, std::memory_order_release); }  // worker, drawShadowPass left
 void child14_ends() { g_child14.store(false, std::memory_order_release); }
 void pass_begins() {  // child 14's start (round 12; round 10: child 0)
     if (!on()) return;
     g_passes++;
+    s_passes.fetch_add(1, std::memory_order_relaxed);
     g_child14.store(true, std::memory_order_release);
     if (g_running.load(std::memory_order_acquire)) {
         BlockingScope blocking;  // (round 12) the guest core is free for other threads meanwhile
@@ -993,6 +1012,11 @@ void pass_begins() {  // child 14's start (round 12; round 10: child 0)
         g_max_ms = std::max(g_max_ms, ns / 1e6);
         g_waits++;
         if (!ok) g_timeouts++;
+        s_waits.fetch_add(1, std::memory_order_relaxed);
+        if (!ok) s_timeouts.fetch_add(1, std::memory_order_relaxed);
+        s_wait_ns.fetch_add(ns, std::memory_order_relaxed);
+        uint64_t m = s_max_ns.load(std::memory_order_relaxed);
+        while (ns > m && !s_max_ns.compare_exchange_weak(m, ns, std::memory_order_relaxed)) {}
     }
     const uint64_t d = g_done.load(std::memory_order_acquire);
     if (g_passes > 1) g_expect = std::min<uint64_t>(d - g_mark, 8);
@@ -1064,13 +1088,45 @@ constexpr const char* kFenceStages[] = {
     "Asoko",   // Tetra's pirate ship, below deck
     "ShipD",   // Islet of Steel
 };
+// (local, 2026-12-09) more fence stages without a build: [dev] WWHD_SHADOW_FENCE_STAGES=Name,Name,... (read at the
+// first pass) and debug "rsync add NAME" / "rsync del NAME" (this session only). Exact names, as kFenceStages.
+std::mutex g_extra_lock;
+std::vector<std::string> g_extra;
+void read_dev_stages() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    const char* e = getenv("WWHD_SHADOW_FENCE_STAGES");
+    if (!e) return;
+    std::string cur;
+    for (const char* p = e;; p++) {
+        if (*p == ',' || *p == ' ' || !*p) {
+            if (!cur.empty()) g_extra.push_back(cur);
+            cur.clear();
+            if (!*p) break;
+        } else {
+            cur += *p;
+        }
+    }
+    std::string all;
+    for (const auto& s : g_extra) all += (all.empty() ? "" : ", ") + s;
+    LOG("[shadow] more fence stages (WWHD_SHADOW_FENCE_STAGES): %s", all.c_str());
+}
 bool fence_stage(const std::string& stage) {
     for (const char* s : kFenceStages)
+        if (stage == s) return true;
+    std::lock_guard lock(g_extra_lock);
+    read_dev_stages();
+    for (const auto& s : g_extra)
         if (stage == s) return true;
     return false;
 }
 enum Mode { kOff, kOn, kPerRoom };
+// (local, 2026-12-09) debug "rsync 0|1|2": the mode live (off, every stage, the stage list); -1: the start value
+std::atomic<int> g_live_mode{-1};
 Mode mode() {
+    const int live = g_live_mode.load(std::memory_order_relaxed);
+    if (live >= 0) return Mode(live);
     static const Mode v = [] {
         const char* e = getenv("WWHD_SHADOW_RSYNC");
 #ifdef __SWITCH2__
@@ -1086,9 +1142,13 @@ Mode mode() {
     return v;
 }
 // this pass: on everywhere, off everywhere, or (per room) whether the game is in one of kFenceStages; main thread, once a pass
+std::atomic<int> g_on_last{-1};  // the last pass's answer (debug "shadowstat")
 bool on_now() {
     const Mode m = mode();
-    if (m != kPerRoom) return m == kOn;
+    if (m != kPerRoom) {
+        g_on_last.store(m == kOn, std::memory_order_relaxed);
+        return m == kOn;
+    }
     static int last = -1;  // the last pass's answer, for the line when it switches
     const std::string stage = mods::current_stage();
     const bool on = fence_stage(stage);
@@ -1096,18 +1156,25 @@ bool on_now() {
         if (last >= 0 || on) LOG("[shadow] fence %s (stage %s)", on ? "on" : "off", stage.empty() ? "-" : stage.c_str());
         last = on;
     }
+    g_on_last.store(on, std::memory_order_relaxed);
     return on;
 }
 std::atomic<uint64_t> g_fence{0};  // the fence after the last pass's child 14 (0: none, the job does not wait)
 std::atomic<uint64_t> g_gate_waits{0}, g_gate_ns{0}, g_gate_timeouts{0};
+// (local, 2026-12-09) the same since the last debug "shadowstat", and the fenced passes
+std::atomic<uint64_t> s_fenced{0}, s_waits{0}, s_ns{0}, s_max_ns{0}, s_timeouts{0};
 uint64_t g_passes = 0;
 void after_child14() {
-    if (mode() == kOff || !interp::interp_on()) return;
+    if (mode() == kOff || !interp::interp_on()) {
+        g_fence.store(0, std::memory_order_release);  // (switched off live: the job no longer waits)
+        return;
+    }
     if (!on_now()) {
         g_fence.store(0, std::memory_order_release);  // (per room) outside the fence stage: the job goes ahead
         return;
     }
     g_fence.store(gx2::render_fence_issue(), std::memory_order_release);
+    s_fenced.fetch_add(1, std::memory_order_relaxed);
     if (++g_passes % 3600 == 0) {
         const uint64_t w = g_gate_waits.exchange(0), ns = g_gate_ns.exchange(0), t = g_gate_timeouts.exchange(0);
         LOG("[shadow] fence: over 3600 passes the cascade job waited for the render thread %llu times, %.3f ms on average, %llu timed out",
@@ -1120,12 +1187,72 @@ void job_gate() {  // the cascade job (worker), before it writes
     static thread_local uint64_t passed = 0;  // the fence this worker already waited for
     if (f == passed) return;
     const auto t0 = std::chrono::steady_clock::now();
-    if (!gx2::render_fence_wait(f, 30)) g_gate_timeouts++;
-    g_gate_ns += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+    const bool ok = gx2::render_fence_wait(f, 30);
+    if (!ok) g_gate_timeouts++;
+    const uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+    g_gate_ns += ns;
     g_gate_waits++;
+    s_waits.fetch_add(1, std::memory_order_relaxed);
+    s_ns.fetch_add(ns, std::memory_order_relaxed);
+    if (!ok) s_timeouts.fetch_add(1, std::memory_order_relaxed);
+    uint64_t m = s_max_ns.load(std::memory_order_relaxed);
+    while (ns > m && !s_max_ns.compare_exchange_weak(m, ns, std::memory_order_relaxed)) {}
     passed = f;
 }
 }  // namespace shadow_rsync
+// (local, 2026-12-09) debug commands for the flicker spots (platform/debug_switch.cpp): rsync, shadowstat
+namespace interp_fx { bool split_on(); }
+namespace shadow_debug {
+int rsync(int mode) {
+    if (mode >= 0 && mode <= 2) {
+        shadow_rsync::g_live_mode.store(mode, std::memory_order_relaxed);
+        LOG("[shadow] fence mode %s (debug rsync)", mode == 0 ? "off" : mode == 1 ? "on in every stage" : "the stage list");
+    }
+    return int(shadow_rsync::mode());
+}
+std::string rsync_stages(const std::string& add, const std::string& del) {
+    using namespace shadow_rsync;
+    std::lock_guard lock(g_extra_lock);
+    read_dev_stages();
+    if (!add.empty() && std::find(g_extra.begin(), g_extra.end(), add) == g_extra.end()) g_extra.push_back(add);
+    if (!del.empty()) g_extra.erase(std::remove(g_extra.begin(), g_extra.end(), del), g_extra.end());
+    std::string out;
+    for (const char* s : kFenceStages) out += (out.empty() ? "" : ",") + std::string(s);
+    for (const auto& s : g_extra) out += "," + s + "*";
+    return out;
+}
+// the switches now, for a flicker spot's note (overlay_switch.cpp): nothing is reset
+std::string brief() {
+    const int m = int(shadow_rsync::mode()), on = shadow_rsync::g_on_last.load();
+    return std::string("fence ") + (on > 0 ? "on" : "off") + " (mode " + (m == 0 ? "off" : m == 1 ? "everywhere" : "stage list") +
+           "), split blend " + (interp_fx::split_on() ? "on" : "off") + ", exact cull " + (interp::exact_cull_on() ? "on" : "off") +
+           ", interp " + (interp::interp_on() ? "on" : "off");
+}
+std::string stat() {
+    using namespace std;
+    char b[640];
+    const uint64_t sp = shadow_sync::s_passes.exchange(0), sw = shadow_sync::s_waits.exchange(0),
+                   st = shadow_sync::s_timeouts.exchange(0), sns = shadow_sync::s_wait_ns.exchange(0),
+                   smax = shadow_sync::s_max_ns.exchange(0), sj = shadow_sync::s_jobs.exchange(0),
+                   sl = shadow_sync::s_late.exchange(0);
+    const uint64_t ff = shadow_rsync::s_fenced.exchange(0), fw = shadow_rsync::s_waits.exchange(0),
+                   fns = shadow_rsync::s_ns.exchange(0), fmax = shadow_rsync::s_max_ns.exchange(0),
+                   ft = shadow_rsync::s_timeouts.exchange(0);
+    const int m = int(shadow_rsync::mode()), on = shadow_rsync::g_on_last.load();
+    const std::string stage = mods::current_stage();
+    snprintf(b, sizeof b,
+             "stage %s; fence mode %s, %s now; split blend %s; exact cascade camera %s | since the last shadowstat: "
+             "sync %llu passes, %llu waited (%.3f ms average, %.3f max), %llu timed out, %.2f jobs a pass, %llu late "
+             "starts | fence %llu passes fenced, the job waited %llu times (%.3f ms average, %.3f max), %llu timed out",
+             stage.empty() ? "-" : stage.c_str(), m == 0 ? "off" : m == 1 ? "everywhere" : "stage list",
+             on < 0 ? "not run yet" : on ? "ON" : "off", interp_fx::split_on() ? "on" : "off",
+             interp::exact_cull_on() ? "on" : "off", (unsigned long long)sp, (unsigned long long)sw,
+             sw ? sns / 1e6 / sw : 0.0, smax / 1e6, (unsigned long long)st, sp ? double(sj) / sp : 0.0,
+             (unsigned long long)sl, (unsigned long long)ff, (unsigned long long)fw, fw ? fns / 1e6 / fw : 0.0,
+             fmax / 1e6, (unsigned long long)ft);
+    return b;
+}
+}  // namespace shadow_debug
 // the cascade setup (worker thread): view r5, projection r6
 extern "C" void f_027C93A8_orig(Cpu* c);
 extern "C" void hook_027C93A8(Cpu* c) {
@@ -2563,6 +2690,7 @@ extern "C" void hook_0203593C(Cpu* c) {
     mods::fast_forward_service();
     const bool ff_transition = was_fast_forward != mods::fast_forward_active();
     g_passes++;
+    exact_cull_latch();  // (local, 2026-12-09) debug "exactcull"
     // test aid: WWHD_INTERP_AT_STEP=n switches interpolation on after n frames
     static uint64_t passes = 0;
     static const uint64_t at = getenv("WWHD_INTERP_AT_STEP") ? strtoull(getenv("WWHD_INTERP_AT_STEP"), nullptr, 10) : 0;

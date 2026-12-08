@@ -2,6 +2,7 @@
 // renderers use.
 #pragma once
 #include <cstdint>
+#include <string>
 
 namespace interp {
 uint64_t logic_steps();      // saved/restored 30 Hz scenario clock
@@ -67,3 +68,12 @@ void dynres_steps(uint64_t out[5]);  // paced steps so far by the frames they dr
 float dynres_logic_ms();
 float dynres_hold_ms();
 }  // namespace interp
+// (local, 2026-12-09) shadow flicker triage, live and not saved (debug commands in platform/debug_switch.cpp)
+namespace interp { int set_exact_cull(int v); }  // exactcull: -1 reads; the request applies at the next pass
+namespace interp_fx { int set_split(int v); }   // shadowsplit (interp_fx.cpp): -1 reads
+namespace shadow_debug {                        // (interp.cpp)
+int rsync(int mode);                            // the fence: 0 off, 1 every stage, 2 the stage list; -1 reads
+std::string rsync_stages(const std::string& add, const std::string& del);  // the list, after an add or del
+std::string stat();                             // the counters since the last call (reset), stage, switches
+std::string brief();                            // the switches now (a flicker spot's note)
+}

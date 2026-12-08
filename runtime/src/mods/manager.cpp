@@ -100,6 +100,9 @@ const Entry catalogue[] = {
     {"dropped-items-stay", "Dropped items stay", "Gameplay",  // (this fork) dropped_items.cpp
      "Dropped rupees, hearts and other items lie 30 seconds before they blink and vanish, instead of 8. At most 30 wait in an area; past that the oldest blink first. Items still sink in water and fall into lava or pits, and a scene change clears them.",
      "WWHD_MOD_DROPPED_ITEMS_STAY", dropped_items_stay, set_dropped_items_stay, false, true},
+    {"soft-chest-light", "Soft chest light", "Gameplay",  // (this fork, 2026-12-09) soft_chest_light.cpp
+     "The light when a big chest opens is dimmer, wider and softer, and the scene darkens less; the sparkles carry the moment. Off shows the game's bright shaft.",
+     "WWHD_MOD_SOFT_CHEST_LIGHT", soft_chest_light, set_soft_chest_light, false, true},
 };
 std::string key(const Entry& entry) { return std::string("mod.")+entry.id+".enabled"; }
 bool player_preferences() { return !std::getenv("WWHD_NO_HOST_INPUT"); }
