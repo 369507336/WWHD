@@ -172,6 +172,8 @@ int dropped_items_cap();      // how many wait in an area (30; [dev] WWHD_DROPPE
 bool soft_chest_light();
 void set_soft_chest_light(bool on);
 std::string soft_chest_light_status();  // for the debug command "softchest"
+void set_soft_chest_shape(bool narrow);  // the trial's narrow shaft (debug "softchest 2"); not saved
+void set_soft_chest_narrow(float x, float y, float z);  // its scale (debug "softchest shape X Y Z")
 // Format 1 controls.json only (input_map::adopt_legacy_jump_button): the Wii U button Jump anywhere
 // used before it had an input of its own (input_map kJump). One of L3, R3, L, R, ZL, ZR (default L).
 uint32_t jump_button();

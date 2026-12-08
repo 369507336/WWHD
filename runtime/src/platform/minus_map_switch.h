@@ -13,6 +13,7 @@ struct Cpu;
 namespace minus_map {
 void request();  // host loop (input::update): a Minus tap was sent as Plus
 void tab_request(int step);  // host loop: ZL (-1) or ZR (+1) pressed; acted on only while the menu is open
+bool bottles_tab_hidden();   // (9 Dec 2026) the Bottles tab hidden ([dev] WWHD_BOTTLES_TAB=1 shows it)
 
 void frame(Cpu* c);
 std::string map_state();  // (read-only, debug "mapstate") the UI, MAP screen, sea chart and dungeon map states  // game thread, at the frame boundary (interp.cpp, after ss::service)

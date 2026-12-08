@@ -15,6 +15,7 @@
 
 #include "imgui.h"
 #include "controller_lost_switch.h"
+#include "minus_map_switch.h"
 #include "mod_hud_switch.h"
 #include "settings_switch.h"
 #include "../gfx/switch_renderer.h"
@@ -223,10 +224,14 @@ std::vector<Line> lines() {
     add(out, kControls, tr("Controller-lost pause"),
         tr("With no controller connected, the game pauses and the system's controller screen opens."),
         on_off(controller_lost::pause_on()), !controller_lost::pause_on());
-    add(out, kControls, tr("Minus opens the map"), tr("A tap of Minus opens the item menu on its map; + stays the item menu."),
+    add(out, kControls, tr("Minus opens the map"), tr("A tap of Minus opens the item menu on its map; + always opens it on Items."),
         on_off(gamepad), !gamepad);
     add(out, kControls, tr("ZL / ZR change tabs"), tr("In the item menu, ZL and ZR move to the previous and next tab."),
         on_off(gamepad), !gamepad);
+    if (minus_map::bottles_tab_hidden())  // (9 Dec 2026)
+        add(out, kControls, tr("Bottles tab hidden"),
+            tr("The item menu has no Bottles tab: the bottles it listed came from Miiverse, which no longer exists."),
+            tr("On"), false);
     add(out, kControls, tr("File select"), tr("B returns to the title screen; no Quit button."), tr("On"), false);
     add(out, kControls, tr("Shortcuts"), tr("+ in this menu: restart or quit the game, and Night mode."), tr("On"), false);
     add(out, kControls, tr("Quit with + and Minus"), tr("Hold + and Minus together for 2 seconds to quit the game."), tr("On"),

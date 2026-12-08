@@ -534,9 +534,17 @@ debugsrv::Reply exactcull_cmd(const debugsrv::Args& a) {
     const int v = interp::set_exact_cull(a.empty() ? -1 : atoi(a[0].c_str()) != 0);
     return debugsrv::ok(std::string("exactcull ") + (v ? "1 (the step's exact camera for culling and the cascades)" : "0 (the blended camera)"));
 }
-// (9 Dec 2026) "softchest [0|1]": the Soft chest light mod live (not saved), and what it found
+// (9 Dec 2026) "softchest [0|1|2]": the Soft chest light mod live (not saved; 2 = the narrow shaft trial), and what
+// it found; "softchest shape X Y Z" tunes the narrow shaft
 debugsrv::Reply softchest_cmd(const debugsrv::Args& a) {
-    if (!a.empty()) mods::set_soft_chest_light(atoi(a[0].c_str()) != 0);
+    if (!a.empty() && a[0] == "shape") {  // "softchest shape X Y Z": the narrow shape's scale
+        if (a.size() == 4) mods::set_soft_chest_narrow(strtof(a[1].c_str(), nullptr), strtof(a[2].c_str(), nullptr),
+                                                       strtof(a[3].c_str(), nullptr));
+    } else if (!a.empty()) {  // 0 off, 1 on (soft shape), 2 on (narrow shape)
+        const int v = atoi(a[0].c_str());
+        if (v != 0) mods::set_soft_chest_shape(v == 2);
+        mods::set_soft_chest_light(v != 0);
+    }
     return debugsrv::ok("softchest: " + mods::soft_chest_light_status());
 }
 // (8 Dec 2026) crash hunts: the log written out every 20 ms, and the per-frame replacement lines; not saved
@@ -739,7 +747,7 @@ void start() {
     debugsrv::add_command("shadowstat", "shadowstat             (read-only) shadow sync and fence counters since the last shadowstat; stage, switches", shadowstat_cmd);
     debugsrv::add_command("shadowsplit", "shadowsplit [0|1]      the shadow split-distance blend between steps, live (not saved)", shadowsplit_cmd);
     debugsrv::add_command("exactcull", "exactcull [0|1]        the exact step camera for culling and shadow cascades, live (not saved)", exactcull_cmd);
-    debugsrv::add_command("softchest", "softchest [0|1]        the Soft chest light mod live (not saved); its status", softchest_cmd);
+    debugsrv::add_command("softchest", "softchest [0|1|2] | shape X Y Z  Soft chest light live (2 narrow shaft; not saved)", softchest_cmd);
     debugsrv::add_command("logsync", "logsync [0|1]          (test) crash hunts: the log written every 20 ms, replacement lines a frame",
                           logsync_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",

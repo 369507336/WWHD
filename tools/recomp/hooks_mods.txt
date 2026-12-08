@@ -126,3 +126,5 @@
 026D87D0  # Options Controller item callback (its value +0x107): the game's order around it
 # Port wording (mods/port_wording.cpp): Wii U messages reworded for the port
 0273A2E8  # MSBT text of a label index (story_mail's letters replace it through the mod-hook chain, inside)
+# Item menu tabs (platform/minus_map_switch.cpp): the Bottles tab hidden (a choice of it stays on the current tab)
+02714000  # hdIngameUi_c::changeActiveScreen: mSelected 2 / +0x228 2 turned into the current tab

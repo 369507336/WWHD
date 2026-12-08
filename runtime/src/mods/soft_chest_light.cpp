@@ -14,7 +14,11 @@
 //   ext_brkInit (024B4C88); it is checked (FSHU, frames, key count, first key) before any write, and checked again
 //   before each later write. The salvage chest (daSbox_c) shares it, so its shaft is softer too.
 // - The shaft's shape: execute (024B54F8) sets the flash model's base scale to (1.43, 1, 1) every step; after it,
-//   (2.0, 0.8, 1.3): wider, lower, deeper (about 220 x 78 units, 112 tall).
+//   (2.0, 0.8, 1.3): wider, lower, deeper (about 220 x 78 units, 112 tall). Trial (owner, 9 Dec): a "narrow" shape
+//   so the close-up's camera is no longer inside the box (the whole picture turned yellow-green in the console
+//   captures): (0.9, 0.6, 0.6), about 95 x 36 units, 84 tall; live A/B with debug "softchest 1|2", the narrow
+//   shape tunable with "softchest shape X Y Z" (not saved). The shape on at start: soft, unless
+//   [dev] WWHD_SOFT_CHEST_SHAPE=narrow.
 // - The darkening: the ratio passed at 024B7430 (actionOpenWait) and 024B72A4 (demoProc, every step) keeps half its
 //   darkening (0.4 -> 0.7; the game's ramp back to 1.0 stays). The salvage chest's four calls the same (0246A5C8,
 //   0246A83C, 0246A870, 0246A8D0).
@@ -24,8 +28,10 @@
 //   (its alpha is the game's: volmProc fades it). Emitter fields: global alpha +0x247 (volmProc writes it), particle
 //   scale +0x238/+0x23C and rate +0x38 (the GameCube layout: the alpha and flags sit 0x48 further on in WWHD, so the
 //   scale does too; the rate is at the start, unshifted). Each is written only when it holds the expected default
-//   (alpha 255, scale 1.0, rate 2.0): anything else is logged and left alone.
-// Visual only: no save data, no game state. Live switch: the Mods list, debug "softchest 0|1".
+//   (alpha 255, scale 1.0, rate 2.0): anything else is logged and left alone. The sparkles' rate still reads 0
+//   when dPa_set returns (console, 9 Dec): it is tried again at the chest's next steps, and if it never reads 2.0
+//   the emitter's words holding 2.0 are logged once (to find the field).
+// Visual only: no save data, no game state. Live switch: the Mods list, debug "softchest 0|1|2".
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -44,6 +50,11 @@ extern "C" void f_024B54F8_orig(Cpu*);
 namespace {
 constexpr float kShaftAlpha = 0.45f;                     // the shaft's brightness factor
 constexpr float kShaftScale[3] = {2.0f, 0.8f, 1.3f};     // width, height, depth (the game's 1.4286, 1, 1)
+float g_narrow[3] = {0.9f, 0.6f, 0.6f};                  // the trial's narrow shape (debug "softchest shape")
+std::atomic<bool> g_narrow_on{[] {
+    const char* e = std::getenv("WWHD_SOFT_CHEST_SHAPE");
+    return e && std::string(e) == "narrow";
+}()};
 constexpr float kGameScale[3] = {1.4285714f, 1.0f, 1.0f};
 constexpr float kDarkKept = 0.5f;                        // the share of the darkening kept: 0.4 -> 0.7
 constexpr int kFadeFrom = 36, kFadeSteps = 8;            // the shaft fades in over steps 36..43
@@ -141,6 +152,36 @@ void set_scale(uint32_t e, float x, float y, const char* name) {
     stf(e + kScaleX, x);
     stf(e + kScaleY, y);
 }
+// the sparkles' rate, tried again at the next steps (it reads 0 right after dPa_set)
+std::atomic<uint32_t> g_tsubu{0};
+int g_tsubu_tries = 0;
+bool g_tsubu_scanned = false;
+bool tsubu_rate(uint32_t e) {
+    const float rate = ldf(e + kRate);
+    if (near(rate, 2.0f)) {
+        stf(e + kRate, 3.0f);
+        note("TSUBU: rate 2 -> 3 (emitter %08X, try %d)", e, g_tsubu_tries);
+        return true;
+    }
+    return false;
+}
+void tsubu_retry() {
+    const uint32_t e = g_tsubu.load(std::memory_order_relaxed);
+    if (!e) return;
+    if (!object(e, 0x260)) { g_tsubu = 0; return; }
+    ++g_tsubu_tries;
+    if (tsubu_rate(e)) { g_tsubu = 0; return; }
+    if (g_tsubu_tries < 12) return;
+    g_tsubu = 0;
+    if (g_tsubu_scanned) return;
+    g_tsubu_scanned = true;
+    std::string at;
+    for (uint32_t o = 0; o < 0x260; o += 4)
+        if (near(ldf(e + o), 2.0f)) { char b[12]; snprintf(b, sizeof b, " +%03X", o); at += b; }
+    note("TSUBU: rate at +0x38 never read 2 (now %.3f); words holding 2.0:%s", double(ldf(e + kRate)),
+         at.empty() ? " none" : at.c_str());
+}
+
 void particle(Cpu* c, uint32_t id) {
     if (!mods::soft_chest_light()) return;
     const uint32_t e = c->r[3];
@@ -155,9 +196,8 @@ void particle(Cpu* c, uint32_t id) {
         break;
     case 0x1F4: {
         set_scale(e, 1.4f, 1.4f, "TSUBU");
-        const float rate = ldf(e + kRate);
-        if (near(rate, 2.0f)) stf(e + kRate, 3.0f);
-        else note("TSUBU: rate %.3f, not 2: left alone", double(rate));
+        g_tsubu_tries = 0;
+        if (!tsubu_rate(e)) g_tsubu = e;  // tried again at the chest's next steps
         break;
     }
     case 0x1F5: set_scale(e, 1.3f, 1.3f, "VOLM"); break;
@@ -182,11 +222,22 @@ void set_soft_chest_light(bool on) {
     g_on.store(on, std::memory_order_relaxed);
     apply(on ? kShaftAlpha : 1.0f);  // the shaft's curve at once (the other parts: at the next step or opening)
 }
+void set_soft_chest_shape(bool narrow) {
+    g_narrow_on.store(narrow, std::memory_order_relaxed);
+    LOG("[softchest] shape: %s", narrow ? "narrow" : "soft");
+}
+void set_soft_chest_narrow(float x, float y, float z) {
+    if (!(x > 0.05f && x < 4.0f && y > 0.05f && y < 4.0f && z > 0.05f && z < 4.0f)) return;
+    g_narrow[0] = x, g_narrow[1] = y, g_narrow[2] = z;
+    LOG("[softchest] narrow shape %.2f %.2f %.2f", double(x), double(y), double(z));
+}
 std::string soft_chest_light_status() {
     std::lock_guard lock(g_curve_mutex);
-    char b[200];
-    snprintf(b, sizeof b, "%s; shaft curve: %s (keys x%.2f)", soft_chest_light() ? "on" : "off",
-             g_curve_status.c_str(), double(g_applied));
+    char b[300];
+    snprintf(b, sizeof b, "%s, shape %s (soft %.2f %.2f %.2f, narrow %.2f %.2f %.2f); shaft curve: %s (keys x%.2f)",
+             soft_chest_light() ? "on" : "off", g_narrow_on.load() ? "narrow" : "soft", double(kShaftScale[0]),
+             double(kShaftScale[1]), double(kShaftScale[2]), double(g_narrow[0]), double(g_narrow[1]),
+             double(g_narrow[2]), g_curve_status.c_str(), double(g_applied));
     return b;
 }
 }  // namespace mods
@@ -234,6 +285,7 @@ extern "C" void hook_024B54F8(Cpu* c) {
     const uint32_t box = c->r[3];
     f_024B54F8_orig(c);
     if (!object(box, 0x790)) return;
+    tsubu_retry();
     const bool on = mods::soft_chest_light();
     const bool playing = ld8(box + kFlashPlaying) != 0;
     const uint64_t now = mods::step();
@@ -250,7 +302,10 @@ extern "C" void hook_024B54F8(Cpu* c) {
         const uint32_t model = ld32(box + kFlashModel);
         if (object(model, 0xD0) && near(ldf(model + kModelScale), kGameScale[0]) &&
             near(ldf(model + kModelScale + 4), kGameScale[1]) && near(ldf(model + kModelScale + 8), kGameScale[2]))
-            for (int i = 0; i < 3; i++) stf(model + kModelScale + 4 * i, kShaftScale[i]);
+        {
+            const float* shape = g_narrow_on.load(std::memory_order_relaxed) ? g_narrow : kShaftScale;
+            for (int i = 0; i < 3; i++) stf(model + kModelScale + 4 * i, shape[i]);
+        }
         if (t == kFadeFrom) note("opening: chest %08X, step %d", box, t);
     }
     apply(k);
