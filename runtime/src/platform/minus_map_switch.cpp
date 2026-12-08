@@ -16,12 +16,13 @@
 // Minus tap's put-back is Items too.
 // (9 Dec 2026, the owner's decision) The Bottles tab is hidden: it only listed Tingle Bottles from other players,
 // which were Miiverse posts (none ever wash up here; its Settings were the Miiverse settings, no effect). Its tab
-// button (the pane N_MenuBtn_02, entry 3 of the tab buttons' pane list at hdMenuButtons +0x54 count / +0x58 array)
-// is made invisible every frame, ZL / ZR step between Items and MAP, and changeActiveScreen (hooked) never goes to
-// it: a Bottles button chosen (the cursor or a touch on its place) or +0x228 = 2 is turned into the current tab.
-// [dev] WWHD_BOTTLES_TAB=1 shows it as before. A read-out logs the tab cursor's fields while the menu is open
-// ("[menu] tab cursor", first 40 changes) to find where the cursor's place is kept (it can still rest on the
-// hidden button: A there does nothing).
+// button (the pane N_MenuBtn_02, entry 3 of the tab buttons' pane list at hdMenuButtons +0x50 count / +0x54 array;
+// console 9 Dec) is made invisible every frame, ZL / ZR step between Items and MAP, and changeActiveScreen (hooked)
+// never goes to it: a Bottles button chosen (a touch on its place) or +0x228 = 2 is turned into the current tab.
+// The cursor: the menu input's focused element is at *(101F4FF0) +0x70; the tab buttons' elements carry their id
+// at +0x10 (0xC0 Items, 0xC1 MAP, 0xC2 Bottles) and their left / right neighbours at +0x50 / +0x54. MAP's right
+// neighbour (Bottles) is cleared, so Right on MAP stays there; a cursor already on Bottles goes back to MAP.
+// [dev] WWHD_BOTTLES_TAB=1 shows it as before.
 // debug: WWHD_MINUS_MAP_TRACE=1 logs the state and the tab each frame while a request is being served.
 #include "minus_map_switch.h"
 
@@ -132,7 +133,7 @@ bool bottles_hidden() {
     }();
     return !shown;
 }
-constexpr uint32_t kButtonsPaneCount = 0x54, kButtonsPanes = 0x58, kPaneFlag = 0x44, kPaneName = 0x80;
+constexpr uint32_t kButtonsPaneCount = 0x50, kButtonsPanes = 0x54, kPaneFlag = 0x44, kPaneName = 0x80;
 void hide_bottles_button(uint32_t ui) {
     static int logged = 0;
     const uint32_t buttons = ld32(ui + kUiMenuButtons);
@@ -153,21 +154,29 @@ void hide_bottles_button(uint32_t ui) {
         if (logged < 3) { ++logged; LOG("[menu] the Bottles tab button hidden (pane %08X)", pane); }
     }
 }
-// the tab cursor's fields, logged when they change while the menu is open (to find where its place is kept)
-void cursor_readout(uint32_t ui, uint32_t d) {
-    static int lines = 0;
-    static uint32_t last[4] = {~0u, ~0u, ~0u, ~0u};
+// the tab cursor kept off the Bottles button (top of the file)
+constexpr uint32_t kFocus = 0x70, kElemId = 0x10, kElemLeft = 0x50, kElemRight = 0x54;
+constexpr uint32_t kIdItems = 0xC0, kIdMap = 0xC1, kIdBottles = 0xC2;
+bool element(uint32_t e, uint32_t id) { return object(e, 0x60) && ld32(e + kElemId) == id; }
+void keep_cursor_off_bottles(uint32_t d) {
     static const uint32_t kInMenu = GD(0x1049ECB0), kInput = GD(0x101F4FF0);
-    if (lines >= 40 || d != kInMenu) return;
-    const uint32_t buttons = ld32(ui + kUiMenuButtons), input = ld32(kInput);
-    if (!object(buttons, 0x64)) return;
-    const uint32_t now[4] = {ld32(buttons + 0x3C), ld32(buttons + 0x40), ld32(buttons + 0x4C),
-                             object(input, 0x80) ? ld32(input + 0x70) : ~0u};
-    if (now[0] == last[0] && now[1] == last[1] && now[2] == last[2] && now[3] == last[3]) return;
-    ++lines;
-    LOG("[menu] tab cursor: buttons+3C %u +40 %u +4C %u, input+70 %08X (tab %u)", now[0], now[1], now[2], now[3],
-        ld32(ui + kUiActiveTab));
-    for (int i = 0; i < 4; i++) last[i] = now[i];
+    static int logged = 0;
+    if (d != kInMenu) return;
+    const uint32_t input = ld32(kInput);
+    if (!object(input, 0x80)) return;
+    const uint32_t focus = ld32(input + kFocus);
+    uint32_t map = 0;
+    if (element(focus, kIdMap)) map = focus;
+    else if (element(focus, kIdItems) && element(ld32(focus + kElemRight), kIdMap)) map = ld32(focus + kElemRight);
+    else if (element(focus, kIdBottles) && element(ld32(focus + kElemLeft), kIdMap)) {
+        map = ld32(focus + kElemLeft);
+        st32(input + kFocus, map);
+        if (logged++ < 5) LOG("[menu] the cursor was on the Bottles tab button: back on MAP");
+    }
+    if (map && element(ld32(map + kElemRight), kIdBottles)) {
+        st32(map + kElemRight, 0);
+        if (logged++ < 5) LOG("[menu] MAP's right neighbour (the Bottles tab button) cleared: the cursor stops at MAP");
+    }
 }
 
 // ZL / ZR: the previous / next tab while the menu is open (its Menu state: not opening or closing, no subwindow such
@@ -308,7 +317,7 @@ void frame(Cpu* c) {
     const uint32_t ui = ld32(kIngameUi);
     const bool ok = object(ui, 0x24C);
     if (ok) tab_frame(ui, descriptor(ui));
-    if (ok && bottles_hidden()) hide_bottles_button(ui), cursor_readout(ui, descriptor(ui));
+    if (ok && bottles_hidden()) hide_bottles_button(ui), keep_cursor_off_bottles(descriptor(ui));
     else g_tab_step.store(0, std::memory_order_relaxed);
     if (ok) restore_frame(c, ui);
     else g_restore = ~0u;
