@@ -366,6 +366,7 @@ void warp_service() {
     st8(kNextStage + 12, 1);     // enabled: the game starts the change
     g_warpPending = false;
     LOG("[cheats] warp from %s to %.8s room %d point %d", stage().c_str(), g_warpStage, g_warpRoom, g_warpPoint);
+    log_flush();  // (8 Dec 2026, the world tour crash) at once: the stage change starts from here
 }
 }  // namespace
 

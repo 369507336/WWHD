@@ -29,6 +29,7 @@
 #include "dk_shaders.h"
 #include "dk_surfaces.h"
 #include "dk_sync.h"
+#include "hd2d.h"  // (8 Dec 2026) its guard switch
 #include "gfx/switch_renderer.h"
 #include "runtime.h"
 
@@ -586,8 +587,12 @@ bool prepare_stage(const uint32_t* r, Shader* sh, const std::array<Surface*, 8>&
             if (found->shared) g_res.sharedHits++;
             s = found->s;
             // once per frame: CPU changes to the texture (upload_surface's own early outs, without the call)
+            const uint64_t texEpoch = R.textureEpoch;
             if (s->img.valid && !s->gpuWritten && s->lastCheckedFrame != R.frame) upload_surface(s);
             view = found->view;
+            // (8 Dec 2026, hd2d guard) the upload gave it a new image (a replacement applied, or the original's back):
+            // the entry's view is the old image's (freed after this frame); this draw takes the new one's
+            if (R.textureEpoch != texEpoch && hd2d::guard()) view = sampled_view_id(s, words);
             smp = found->smp;
             sampler_used(smp);  // (the sampler cache must not rewrite it while this frame may use it)
         } else {

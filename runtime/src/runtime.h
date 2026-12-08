@@ -229,7 +229,11 @@ inline void ret64(Cpu* c, uint64_t v) { c->r[3] = (uint32_t)(v >> 32); c->r[4] =
 // ---- logging ----
 extern bool g_trace_hle;
 void log_msg(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-void log_flush();  // writes out buffered log lines (the Switch logs through a writer thread)
+void log_flush();  // writes out buffered log lines (the Switch logs through a writer thread); any thread, in order
+// (hd-textures, 8 Dec 2026: the world tour crash) crash hunts: on, the Switch's writer thread writes the log out every
+// 20 ms instead of every 250 ms, and a few test lines are logged (debug "logsync"; not saved). Off by default
+void log_set_sync(bool on);
+bool log_sync();
 [[noreturn]] void fatal(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 #define LOG(...) log_msg(__VA_ARGS__)
 #ifdef __SWITCH__

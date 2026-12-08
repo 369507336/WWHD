@@ -29,10 +29,21 @@
 static std::mutex g_pending_mutex;
 static std::atomic<bool> g_logWriterStop{false};  // (local, quit to hbmenu) core_switch::stop_log_writer
 static std::string g_log_pending;
+// (hd-textures, 8 Dec 2026) log_flush from other threads too (immediate lines at rare events): one writer at a time,
+// so the chunks reach the file in the order they were logged
+static std::mutex g_write_mutex;
+static std::atomic<bool> g_logSync{false};  // log_set_sync: the writer thread every 20 ms
 static constexpr size_t kLogPendingMax = 4 << 20;  // dropped beyond this (a flood must not eat memory; a capture
                                                    // frame's per-draw trace is ~1.5 MB)
 
+void log_set_sync(bool on) {
+    g_logSync.store(on, std::memory_order_relaxed);
+    LOG("[log] crash-hunt mode %s: the log is written out every %d ms", on ? "on" : "off", on ? 20 : 250);
+}
+bool log_sync() { return g_logSync.load(std::memory_order_relaxed); }
+
 void log_flush() {
+    std::lock_guard<std::mutex> wl(g_write_mutex);
     std::string out;
     {
         std::lock_guard<std::mutex> lk(g_pending_mutex);
@@ -57,7 +68,7 @@ static void log_writer_start() {
                 // reaching the SD card while game threads are busy or stuck
                 host::raise_thread_priority();  // and off the main thread's core
                 for (;;) {
-                    svcSleepThread(250'000'000ll);
+                    svcSleepThread(g_logSync.load(std::memory_order_relaxed) ? 20'000'000ll : 250'000'000ll);
                     log_flush();
                     if (g_logWriterStop.load(std::memory_order_acquire)) return nullptr;  // (local, quit to hbmenu)
                 }

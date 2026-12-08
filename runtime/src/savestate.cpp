@@ -1453,6 +1453,13 @@ void service_portable_load(Cpu* c) {
     bool retry = false;
     const uint32_t sv0 = ld32(kSaveInfoPtr);
     const int current_log = in_mem2(sv0) ? ld8(sv0 + kDataNum) : -1;
+    static const pstate::State* announced = nullptr;  // (8 Dec 2026) once per request (a waiting one comes back)
+    if (announced != p.s.get()) {
+        announced = p.s.get();
+        LOG("[savestate] applying the portable state at frame %llu (leaving %s)", (unsigned long long)render::frame_count(),
+            stage_name().c_str());
+        log_flush();
+    }
     if (!apply_portable(c, *p.s, why, retry)) {
         if (retry) {
             if (!g_pload_waiting) message("%s: waiting to load (%s)", portable_label(p.slot).c_str(), why.c_str());
@@ -1464,6 +1471,7 @@ void service_portable_load(Cpu* c) {
     } else {
         LOG("[savestate] %s: portable state applied: entering %s room %d layer %d at %.1f %.1f %.1f", portable_label(p.slot).c_str(),
             p.s->stage.c_str(), p.s->room, p.s->layer, p.s->pos[0], p.s->pos[1], p.s->pos[2]);
+        log_flush();  // (8 Dec 2026) at once
         g_fixed_seed_lockstep = lockstep::seed_wanted();  // (this fork, #67)
         if (fixed_seed_load_on()) {
             g_fixed_seed_boot.mark();
@@ -1525,6 +1533,7 @@ void watch_arrival(Cpu* c) {
     float dx = p[0] - g_arrival.pos[0], dy = p[1] - g_arrival.pos[1], dz = p[2] - g_arrival.pos[2];
     LOG("[savestate] portable load: arrived in %s room %d at %.1f %.1f %.1f (distance %.1f from the saved position)",
         stage_name().c_str(), (int8_t)ld8(link + kActorRoom), p[0], p[1], p[2], sqrtf(dx * dx + dy * dy + dz * dz));
+    log_flush();   // (8 Dec 2026) at once
     g_arrivals++;  // (this fork) bench_switch.cpp waits for it
     if (pstate::restore_crawl(*g_arrival.s)) {
         const int proc=(int)ld32(link+kLinkProc);
@@ -1791,6 +1800,10 @@ void request_load_portable_file(const std::string& path, std::function<void(bool
     }
     if (s->runtime != std::string(build::version()) + " (" + build::commit() + ")")
         LOG("[savestate] portable state from %s (this build: %s %s)", s->runtime.c_str(), build::version(), build::commit());
+    // (8 Dec 2026, the world tour crash) written out at once: the request, the apply and the arrival each leave a line
+    // even when the game dies right after (the log is otherwise written every 250 ms)
+    LOG("[savestate] portable load requested: %s room %d (%s)", s->stage.c_str(), s->room, path.c_str());
+    log_flush();
     if(guestmods::different_mods(s->guest_mods,guestmods::enabled_mods()))message("%s",guestmods::kModWarning);
     int slot = 0;
     for (int i = 1; i <= kSlots; i++)

@@ -491,6 +491,16 @@ debugsrv::Reply hd2d3d_cmd(const debugsrv::Args& a) {
     const int m3 = gfxsw::hd2d_3d();
     return debugsrv::ok(std::string("hd2d3d ") + (m3 ? (m3 == 4 ? "4x" : "2x") : "off") + "; hd2d " + gfxsw::hd2d_status());
 }
+// (8 Dec 2026, the world tour crash) the replacement-image guards: 1 on (the default), 0 the old behaviour; not saved
+debugsrv::Reply hd2dguard_cmd(const debugsrv::Args& a) {
+    if (!a.empty()) gfxsw::set_hd2d_guard(atoi(a[0].c_str()) != 0);
+    return debugsrv::ok(std::string("hd2dguard ") + (gfxsw::hd2d_guard() ? "1" : "0"));
+}
+// (8 Dec 2026) crash hunts: the log written out every 20 ms, and the per-frame replacement lines; not saved
+debugsrv::Reply logsync_cmd(const debugsrv::Args& a) {
+    if (!a.empty()) log_set_sync(atoi(a[0].c_str()) != 0);
+    return debugsrv::ok(std::string("logsync ") + (log_sync() ? "1" : "0"));
+}
 debugsrv::Reply dockedvrr_cmd(const debugsrv::Args& a) {
     return debugsrv::ok(interp::docked_vrr_cmd(a.empty() ? -1 : atoi(a[0].c_str())));
 }
@@ -674,6 +684,10 @@ void start() {
                           hd2d_cmd);
     debugsrv::add_command("hd2d3d", "hd2d3d [0|2|4]         (test) HD world textures (the packs' 3d folders) off, 2x or 4x, live (not saved)",
                           hd2d3d_cmd);
+    debugsrv::add_command("hd2dguard", "hd2dguard [0|1]        (test) replacement-image guards: 1 on (default), 0 the old behaviour",
+                          hd2dguard_cmd);
+    debugsrv::add_command("logsync", "logsync [0|1]          (test) crash hunts: the log written every 20 ms, replacement lines a frame",
+                          logsync_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",
                           envlight_cmd);
     debugsrv::add_command("profile", "profile [s] | status   sample the main and render threads (logs/prof_*.samples)",

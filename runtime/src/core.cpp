@@ -51,6 +51,9 @@ void log_set_sink(void (*sink)(const char*, size_t)) {
 
 #ifndef __SWITCH__
 void log_flush() { fflush(stderr); }  // (this fork) the Switch's buffers lines: platform/core_switch.cpp
+static std::atomic<bool> g_log_sync{false};  // (hd-textures) the Switch's crash-hunt mode; here only the flag
+void log_set_sync(bool on) { g_log_sync.store(on, std::memory_order_relaxed); }
+bool log_sync() { return g_log_sync.load(std::memory_order_relaxed); }
 #endif
 
 void log_msg(const char* fmt, ...) {

@@ -76,6 +76,10 @@ std::string hd2d_status();  // the "[hd2d]" status line's text
 int hd2d_3d();
 void set_hd2d_3d(int scale);
 int hd2d_pack_3d_files(int scale);
+// (8 Dec 2026, the world tour crash) the replacement-image guards (gfx/deko/hd2d.h guard()): on by default; off only
+// for the reproduction's A/B (debug "hd2dguard"; not saved)
+bool hd2d_guard();
+void set_hd2d_guard(bool on);
 bool distance_blur();
 void set_distance_blur(bool on);
 float dynamic_res_scale();  // the internal resolution dynamic resolution has chosen (1 when off)

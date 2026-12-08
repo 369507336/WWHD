@@ -724,6 +724,24 @@ void target_view(Surface* s, uint32_t level, uint32_t layer, DkImageView* out, b
 // replacement's size, format and mips instead of the guest's; it goes back to the guest's size when the option is
 // turned off or the guest data changes to something without one
 namespace {
+// (8 Dec 2026, the world tour crash) this frame's replacement activity, for the "logsync" lines (render thread)
+struct HdActivity {
+    uint32_t applied = 0, restored = 0, beforeWrite = 0, selfEvicted = 0;
+} g_hdAct;
+
+// (8 Dec 2026) without the guard (hd2dguard 0): the texture being uploaded was evicted by its own new image's
+// allocation (image_heap_pressure found it idle): it is left marked evicted while it has an image (revive() later
+// makes another over it without freeing this one)
+void note_self_evicted(Surface* s, uint64_t key) {
+    g_hdAct.selfEvicted++;
+    static int logged = 0;
+    if (logged++ < 50) {
+        LOG("[hd2d] %016llx: %ux%u evicted by its own new image's allocation (guard off): marked evicted with an image",
+            (unsigned long long)key, s->width, s->height);
+        log_flush();
+    }
+}
+
 // textures that may be replaced: sampled 2D color textures at the guest size (no render targets, arrays, depth)
 bool hd_eligible(const Surface* s) {
     return !s->renderTarget && !s->isDepth && !s->fmt.depth && s->fmt.kind == FormatInfo::FLOAT &&
@@ -806,6 +824,7 @@ bool apply_hd(Surface* s, const hd2d::Image& im, uint64_t key) {
     s->hdBytes = s->img.mem.size;
     s->hdMode = im.scale;
     hd2d::shown(s->hdBytes);
+    g_hdAct.applied++;
     R.surfaceEpoch++;  // views and lookups cached by the draws
     R.textureEpoch++;
     hd2d::hit(key, s->width, s->height, s->format, im);
@@ -827,14 +846,43 @@ bool restore_guest_image(Surface* s) {
     s->img = std::move(guest);
     free_image(old);
     hd_forget(s);
+    g_hdAct.restored++;
     R.surfaceEpoch++;
     R.textureEpoch++;
     return true;
 }
 }  // namespace
 
+// (8 Dec 2026, the world tour crash) a replaced texture about to be written by the GPU: find_or_create_surface found
+// it for a render target or a GX2CopySurface destination at the same address, size and format (the game's memory
+// reused after a stage change). The code that writes it takes the guest's size and format; the replacement's image
+// has neither (BC7 at 2x or 4x): it goes back to the guest's image and data first, and is never replaced again (a
+// render target). Guard off (hd2dguard 0): only logged, written as it is (the old behaviour)
+static void hd_before_gpu_write(Surface* s) {
+    const bool guard = hd2d::guard();
+    static int logged = 0;
+    if (logged++ < 50) {
+        LOG("[hd2d] %016llx: %ux%u format 0x%X becomes a render target or copy destination while it shows its "
+            "replacement (%ux%u)%s", (unsigned long long)s->hdKey, s->width, s->height, s->format, s->img.pw, s->img.ph,
+            guard ? ": back to the original first" : " (guard off: written as it is)");
+        log_flush();
+    }
+    if (!guard) return;
+    if (!restore_guest_image(s))  // (logged; render::guarded skips the GX2 command that needed it)
+        throw std::runtime_error("[hd2d] no memory to put a replaced texture back before the GPU writes it");
+    g_hdAct.beforeWrite++;
+    s->renderTarget = true;  // no replacement for it from now on (hd_eligible)
+    s->dirty = true;         // the guest's data into the guest-size image, as for an evicted texture coming back
+    s->lastCheckedFrame = ~0ull;
+    upload_surface(s);
+}
+
 void upload_surface(Surface* s) {
     if (!s || !s->img.valid || s->gpuWritten) return;
+    // (8 Dec 2026) in use this frame from here on (every caller draws or copies with it): a new image made below
+    // (a replacement, or the original's again) may find the image heap full, and image_heap_pressure must not evict
+    // this very texture. The draws' own mark (note_sampled) comes only after this call
+    if (hd2d::guard()) s->useFrame = R.frame + 1;
     // (hd-textures) checked again at once: a replacement finished loading, or the option changed
     bool hdCheck = false;
     if (s->hdWait && hd2d::settled(s->hdWait)) hdCheck = true;
@@ -886,6 +934,7 @@ void upload_surface(Surface* s) {
         if (look == hd2d::Look::Ready) {
             s->hdWait = 0;
             if (apply_hd(s, *im, key0)) {
+                if (s->evicted && s->img.valid) note_self_evicted(s, key0);  // (guard off only)
                 s->contentHash = hash;
                 s->dirty = false;
                 s->changedFrame = R.frame;
@@ -900,6 +949,7 @@ void upload_surface(Surface* s) {
         // the guest's data from here on: an HD image goes back to the guest size first
         if (s->hdKey) {
             if (!restore_guest_image(s)) return;
+            if (s->evicted && s->img.valid) note_self_evicted(s, key0);  // (guard off only)
             s->dirty = true;
         }
     }
@@ -1472,6 +1522,7 @@ void revive(Surface* s) {
 
 // a surface a lookup returns: in use this frame
 Surface* found(Surface* s) {
+    if (hd2d::guard()) s->useFrame = R.frame + 1;  // (8 Dec 2026) before the revive's upload: see upload_surface
     if (s->evicted) revive(s);
     s->useFrame = R.frame + 1;
     return s;
@@ -1545,6 +1596,7 @@ Surface* find_or_create_surface(const SurfaceDesc& d, bool forRendering) {
             (forRendering || s->mips >= d.mips || s->gpuWritten)) {
             if (forRendering) {
                 found(s);  // (an evicted texture comes back as it was made: before it is a render target)
+                if (s->hdKey) hd_before_gpu_write(s);  // (8 Dec 2026) a replacement's image: the original's first
                 s->renderTarget = true;
                 return s;
             }
@@ -2685,6 +2737,12 @@ void surfaces_frame_start() {
         checked = true;
         self_check();
     }
+    // (8 Dec 2026) crash hunts ("logsync"): the last frame's replacement activity, when there was any
+    if ((g_hdAct.applied | g_hdAct.restored | g_hdAct.beforeWrite | g_hdAct.selfEvicted) && log_sync())
+        LOG("[hd2d] frame %llu: %u replacements applied, %u textures back to the original, %u put back before a GPU "
+            "write, %u evicted by their own allocation", (unsigned long long)R.frame, g_hdAct.applied, g_hdAct.restored,
+            g_hdAct.beforeWrite, g_hdAct.selfEvicted);
+    g_hdAct = HdActivity{};
     descriptors_frame_start();
     staging_retire();
     g_transferWork = ~0ull;  // the previous frame's present pass may still read what a transfer writes

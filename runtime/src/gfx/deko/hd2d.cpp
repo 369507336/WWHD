@@ -385,6 +385,14 @@ void reset_loader() {
 
 }  // namespace
 
+std::atomic<bool> g_guard{true};  // (8 Dec 2026) hd2d.h guard()
+bool guard() { return g_guard.load(std::memory_order_relaxed); }
+void set_guard(bool on) {
+    g_guard.store(on, std::memory_order_relaxed);
+    LOG("[hd2d] replacement-image guards %s", on ? "on" : "OFF (the old behaviour, for a reproduction)");
+    log_flush();
+}
+
 int mode() { return g_mode.load(std::memory_order_relaxed); }
 int mode3d() { return g_mode3d.load(std::memory_order_relaxed); }
 bool on() { return mode() != 0 || mode3d() != 0; }
@@ -539,7 +547,9 @@ void set_hd2d(int scale) {
         gfxdk::hd2d::g_mode.store(scale);
         gfxdk::hd2d::reset_loader();
     }
-    LOG("[hd2d] HD 2D art %s", scale ? (scale == 4 ? "4x" : "2x") : "off");
+    // (8 Dec 2026) written out at once: the last line before a crash shows whether the switch was reached
+    LOG("[hd2d] HD 2D art %s (epoch %u)", scale ? (scale == 4 ? "4x" : "2x") : "off", gfxdk::hd2d::epoch());
+    log_flush();
 }
 int hd2d_pack_files(int scale) { return int(scanned(scale == 4 ? 4 : 2).files.size()); }
 std::string hd2d_status() { return gfxdk::hd2d::status(); }
@@ -556,7 +566,10 @@ void set_hd2d_3d(int scale) {
         gfxdk::hd2d::g_mode3d.store(scale);
         gfxdk::hd2d::reset_loader();
     }
-    LOG("[hd2d] HD world textures (trial) %s", scale ? (scale == 4 ? "4x" : "2x") : "off");
+    LOG("[hd2d] HD world textures (trial) %s (epoch %u)", scale ? (scale == 4 ? "4x" : "2x") : "off", gfxdk::hd2d::epoch());
+    log_flush();  // (8 Dec 2026) at once, as set_hd2d's
 }
 int hd2d_pack_3d_files(int scale) { return int(scanned(scale == 4 ? 4 : 2).files3d); }
+bool hd2d_guard() { return gfxdk::hd2d::guard(); }
+void set_hd2d_guard(bool on) { gfxdk::hd2d::set_guard(on); }
 }  // namespace gfxsw

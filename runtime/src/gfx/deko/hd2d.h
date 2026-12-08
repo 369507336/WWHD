@@ -68,5 +68,12 @@ void miss(uint64_t key, uint32_t gw, uint32_t gh, uint32_t fmt, uint32_t mips);
 // (v0.5.0) a lookup not made: the surface remembers that these level-0 bytes have no replacement in this epoch
 // (surfaces.cpp, Surface::hdNone); counted for the status line ("known misses skipped")
 void skipped();
+// (8 Dec 2026, the world tour crash) the replacement-image guards in surfaces.cpp and draw.cpp: a texture being
+// uploaded is not evicted by its own new image's allocation; a replaced texture is put back to the original before
+// the GPU writes it (a render target or copy destination at its address, size and format); a draw does not keep the
+// view of an image its upload just replaced. On by default; debug "hd2dguard 0" puts back the old behaviour, for the
+// reproduction's A/B only (not saved)
+bool guard();
+void set_guard(bool on);
 
 }  // namespace gfxdk::hd2d
