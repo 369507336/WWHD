@@ -48,6 +48,7 @@ namespace pgo { void register_commands(); }
 
 namespace render { uint64_t frame_count(); }
 namespace envlight { void request(int mode); std::string describe(); }  // (this fork, option B) interp_envlight.cpp
+#include "../replay_draws.h"  // (this fork, 9 Dec) replayed draws on in-between frames
 namespace threads { std::string fast_send(int mode); }  // (this fork, campaign D) threads.cpp
 namespace interp { std::string fast_interp_cmd(int mode); }  // (this fork, campaign F) interp.cpp
 namespace interp { std::string docked_vrr_cmd(int mode); }  // (local, 2026-12-05) interp.cpp
@@ -470,6 +471,13 @@ debugsrv::Reply repeatdraw(const debugsrv::Args& a) {
     // (a request is taken at the next frame's start: the reply names the mode in effect, and the one asked for)
     return debugsrv::ok("repeatdraw " + std::to_string(gfxsw::repeat_draw()) + (a.empty() ? "" : " -> " + a[0]));
 }
+// (this fork, 9 Dec) replayed draws on in-between frames (replay_draws.h; test only): 0 off, 8 ceiling, 1 stage 1;
+// "replaydraws shadow 0|1" the stage 1 shadow prepass
+debugsrv::Reply replaydraws_cmd(const debugsrv::Args& a) {
+    if (a.size() >= 2 && a[0] == "shadow") replay_draws::set_shadow(atoi(a[1].c_str()));
+    else if (!a.empty()) replay_draws::request(atoi(a[0].c_str()));
+    return debugsrv::ok(replay_draws::describe());
+}
 debugsrv::Reply envlight_cmd(const debugsrv::Args& a) {
     if (!a.empty()) envlight::request(atoi(a[0].c_str()));
     return debugsrv::ok(envlight::describe());
@@ -750,6 +758,8 @@ void start() {
     debugsrv::add_command("softchest", "softchest [0|1|2] | shape X Y Z  Soft chest light live (2 narrow shaft; not saved)", softchest_cmd);
     debugsrv::add_command("logsync", "logsync [0|1]          (test) crash hunts: the log written every 20 ms, replacement lines a frame",
                           logsync_cmd);
+    debugsrv::add_command("replaydraws", "replaydraws [0|1|8] | shadow 0|1  (test) in-betweens replay the logic pass's lists: 8 ceiling, 1 stage 1",
+                          replaydraws_cmd);
     debugsrv::add_command("envlight", "envlight [0|1|2]       (test) in-between passes' light sets: 0 off, 1 reuse, 2 check",
                           envlight_cmd);
     debugsrv::add_command("profile", "profile [s] | status   sample the main and render threads (logs/prof_*.samples)",

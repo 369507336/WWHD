@@ -1,6 +1,7 @@
 #include "mods/map_hud.h"
 #include "interp.h"
 #include "interp_prerun_cams.h"  // (this fork, 2026-12-09) upstream #617
+#include "replay_draws.h"  // (this fork, 2026-12-09) replayed draws on in-between frames (test only)
 #include "dsweep.h"
 #include "mods/story_native_restore_resume.h"
 namespace interp {class NativeResumeBoundaryIssuer {public:static void after_service(Cpu*c){story_native_restore_resume::LoadWindow::service_return(c);}};}
@@ -1316,6 +1317,7 @@ extern "C" void hook_027C93A8(Cpu* c) {
 extern "C" void f_024FFC18_orig(Cpu* c);
 extern "C" void hook_024FFC18(Cpu* c) {
     if (interp::g_cam_prerun) { c->r[3] = 1; return; }
+    if (replay_draws::replaying()) { c->r[3] = 1; return; }  // (replayed draws' camera patch: no 2D lists recorded)
     f_024FFC18_orig(c);
 }
 extern "C" void f_025D6CE8_orig(Cpu* c);
@@ -1917,6 +1919,7 @@ void blend_mtx(const float* a, const float* b, float* out, float t) {
 }  // namespace
 void blend_world_matrix(const float* a, const float* b, float* out, float t) { blend_mtx(a, b, out, t); }
 }  // namespace interp
+#include "replay_draws_models.h"  // (this fork) replayed draws, stage 1: replayed passes re-run the logic pass's viewCalcs
 
 // The board assigns its pooled J3D hit/miss models by scanning cells at +0x598
 // (021C4F34), so an earlier cell inserted by a shot shifts later assignments.
@@ -1960,6 +1963,7 @@ extern "C" void hook_027F55FC(Cpu* c) {
         f_027F55FC_orig(c);
         return;
     }
+    replay_models::note(c);  // (replayed draws, stage 1: the logic pass's calls)
     const bool record = record_pass();
     uint32_t model = c->r[3];
     const uint8_t marker_cell = sploosh_marker_cell(g_sploosh_markers, model);
@@ -2090,7 +2094,7 @@ extern "C" void hook_027F55FC(Cpu* c) {
     f_027F55FC_orig(c);
     const uint32_t r3 = c->r[3];
     c->r[3] = model;
-    f_027F5018_orig(c);  // the model's UBO update, here and now on the blended matrices
+    replay_models::ubo_update(c);  // the model's UBO update, here and now on the blended matrices (replayed draws: the matrices only)
     c->r[3] = r3;
     memcpy(ppc_ptr(mtx), saved.data(), 4 * words);
 }
@@ -2656,6 +2660,7 @@ bool frame_is_hold() { return interp_on() && !true60::enabled() && g_hold_next; 
 }  // namespace interp
 extern "C" void hook_0203593C(Cpu* c) {
     using namespace interp;
+    replay_draws::pass_entry();  // (this fork) replayed draws: the last pass's painter window ends here
     gx2::late_diag_pass();  // (local, diagnostic) WWHD_LATE_READ_DIAG: the sampled pass, the report
     // Opt-in countdown trace: scalar timing measurements only, no save or asset data.
     struct CountdownTrace {
@@ -2783,7 +2788,9 @@ extern "C" void hook_0203593C(Cpu* c) {
         {
             PassTimer timer(0);
             g_in_frame = true;
+            replay_draws::frame_begin(false, false);
             f_0203593C_orig(c);
+            replay_draws::frame_end(false, false);
             g_in_frame = false;
         }
         static unsigned stats_steps = 0;
@@ -2811,7 +2818,10 @@ extern "C" void hook_0203593C(Cpu* c) {
             fx_hold_blend(pass_t());  // the effects blended at logic time, at this pass's fraction
         }
         g_in_frame = true;
+        replay_draws::frame_begin(true, true);
         f_0203593C_orig(c);
+        replay_models::replay(c);  // (replayed draws, stage 1: camera, models and shadow prepass at this pass)
+        replay_draws::frame_end(true, true);
         g_in_frame = false;
         g_hold_frame = false;
         after_pass(g_phase);
@@ -2831,7 +2841,10 @@ extern "C" void hook_0203593C(Cpu* c) {
     {
         PassTimer timer(0);
         g_in_frame = true;
+        replay_draws::frame_begin(false, true);
         f_0203593C_orig(c);  // logic pass (the loop body hook marks it)
+        replay_models::logic_done();
+        replay_draws::frame_end(false, true);
         g_in_frame = false;
     }
     g_record_logic = false;

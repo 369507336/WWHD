@@ -3079,12 +3079,15 @@ int set_split(int v) {
 }
 namespace shadow_sync { void job_starts(); void job_ends(); }  // (interp.cpp) the pass start waits for a running job
 extern "C" void f_02736C10_orig(Cpu*);
+namespace replay_draws { void shadow_note(uint32_t layer, uint32_t pass); }  // (this fork) replay_draws.cpp
 extern "C" void hook_02736C10(Cpu* c) {
     shadow_sync::job_starts();
     const bool saved = g_in_shadow_pass;
     g_in_shadow_pass = true;
+    const uint32_t layer = c->r[3], pass = ld32(c->r[4]);  // (hdFilterRenderInfo_c::mPass)
     f_02736C10_orig(c);
     g_in_shadow_pass = saved;
+    replay_draws::shadow_note(layer, pass);  // (replayed draws: the view the shadow prepass's uniforms now hold)
     for (const auto& [a, v] : g_split_put_back) st32(a, v);
     g_split_put_back.clear();
     shadow_sync::job_ends();  // (after the put-back: the next job reads those distances)
