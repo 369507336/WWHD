@@ -35,6 +35,8 @@
 #include "runtime.h"
 #include "true60.h"
 
+namespace mods { std::string current_stage(); }  // (mods.h)
+
 namespace interp {
 bool enabled();
 bool hold_pass();
@@ -289,6 +291,11 @@ void report() {
     last = t;
     auto per = [](uint64_t n, uint64_t passes) { return passes ? double(n) / double(passes) : 0.0; };
     const double between = double(g_s.passes[1]);
+    // (9 Dec) the stage, and a plain warning when nothing was worked out: a check run where no actor is drawn (the
+    // title screen, the file select, a load, or a test state still waiting for a game in progress) counts 0 calls
+    const std::string stage = mods::current_stage();
+    LOG("[envlight] stage %s%s", stage.empty() ? "-" : stage.c_str(),
+        g_s.calls[0] + g_s.calls[1] ? "" : ": no light sets worked out in these 5 s (no actors drawn: title, file select or a load?)");
     LOG("[envlight] mode %d: logic passes %llu, %.0f calls and %.3f ms a pass; in-between passes %llu, %.0f calls and "
         "%.3f ms a pass, %.0f reused; misses a pass: no logic-pass call %.1f, other type or position %.1f, position moved %.1f, changed since the step before %.1f",
         g_mode, (unsigned long long)g_s.passes[0], per(g_s.calls[0], g_s.passes[0]), per(g_s.ns[0], g_s.passes[0]) / 1e6,
