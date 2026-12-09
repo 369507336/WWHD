@@ -1000,6 +1000,62 @@ void capture_init() {
     if (!g_readback.storage) g_readback.create();
 }
 
+// (this fork, 10 Dec 2026) the picture copied back into the kept readback block (the GPU waited for); its bytes, or
+// nullptr. Shared by the lockstep hash and framehash.
+namespace {
+const uint8_t* readback_picture(Surface* s, size_t& n, const char* who) {
+    n = 0;
+    if (!s || !s->img.valid) return nullptr;
+    n = linear_bytes(s->fmt.image, s->img.pw, s->img.ph);
+    if (!n || n > ReadbackBlock::kSize) {
+        static int logged = 0;
+        if (logged++ < 4)
+            LOG("[%s] the TV picture (%ux%u %s) cannot be read back: not hashed", who, s->img.pw, s->img.ph,
+                dk_name(s->fmt.image).c_str());
+        return nullptr;
+    }
+    if (!g_readback.storage) return nullptr;  // (local) the kept block (capture_init)
+    if (dkQueueIsInErrorState(R.queue)) return nullptr;
+    ReadbackBlock& rb = g_readback;
+    dkCmdBufClear(rb.cmd);
+    dkCmdBufAddMemory(rb.cmd, rb.cmdMem, 0, ReadbackBlock::kCmdSize);
+    dkCmdBufBarrier(rb.cmd, DkBarrier_Full, DkInvalidateFlags_Image);
+    DkImageView v;
+    dkImageViewDefaults(&v, &s->img.image);
+    const DkImageRect rect = {0, 0, 0, s->img.pw, s->img.ph, 1};
+    const DkCopyBuf dst = {dkMemBlockGetGpuAddr(rb.mem), 0, 0};
+    dkCmdBufCopyImageToBuffer(rb.cmd, &v, &rect, &dst, 0);
+    dkCmdBufBarrier(rb.cmd, DkBarrier_Full, DkInvalidateFlags_L2Cache);
+    {
+        Stage stage("deko3d: picture readback");
+        stream_copies_finish();  // (issue #145) the copy thread's bytes before the GPU can read them
+        dkQueueSubmitCommands(R.queue, dkCmdBufFinishList(rb.cmd));
+        dkQueueWaitIdle(R.queue);
+    }
+    forget_state();  // (another command buffer ran on the queue)
+    if (dkQueueIsInErrorState(R.queue)) return nullptr;
+    dkMemBlockFlushCpuCache(rb.mem, 0, uint32_t(n));
+    return static_cast<const uint8_t*>(dkMemBlockGetCpuAddr(rb.mem));
+}
+}  // namespace
+
+// (this fork, 10 Dec 2026) framehash (framehash.h): a hash per tile of a gx x gy grid, rows of n / ph bytes
+bool capture_tile_grid(Surface* s, uint32_t gx, uint32_t gy, uint32_t* tiles) {
+    size_t n = 0;
+    const uint8_t* cpu = readback_picture(s, n, "framehash");
+    if (!cpu) return false;
+    const size_t pitch = n / s->img.ph;
+    for (uint32_t ty = 0; ty < gy; ty++)
+        for (uint32_t tx = 0; tx < gx; tx++) {
+            const uint32_t y0 = s->img.ph * ty / gy, y1 = s->img.ph * (ty + 1) / gy;
+            const size_t x0 = pitch * tx / gx, x1 = pitch * (tx + 1) / gx;
+            uint64_t h = 0;
+            for (uint32_t y = y0; y < y1; y++) h = lockstep::hash_bytes(cpu + y * pitch + x0, x1 - x0, h);
+            tiles[ty * gx + tx] = uint32_t(h ^ (h >> 32));
+        }
+    return true;
+}
+
 bool capture_hash_image(Surface* s, uint64_t& hash, uint16_t* tiles) {
     hash = 0;
     if (!s || !s->img.valid) return false;

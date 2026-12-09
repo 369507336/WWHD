@@ -11,6 +11,7 @@ extern "C" char* fake_heap_end;  // libnx: the end of the heap malloc grows into
 
 #include "dk.h"
 #include "dk_capture.h"
+#include "framehash.h"  // (this fork, 10 Dec 2026)
 #include "../../screenshot.h"  // (local, quit to hbmenu) its writer stopped at the quit
 #include "dk_draw.h"
 #include "render_prof.h"
@@ -1998,6 +1999,12 @@ namespace {
 // (this fork, #67) lockstep frame hashes (lockstep.h): a tagged frame's shown picture (the GamePad's in GamePad play,
 // else the TV's) hashed after its submit (the readback waits for the GPU); the frame's draws counted for every present
 void lockstep_present(Surface* picture, bool held) {
+    // (this fork, 10 Dec 2026) framehash (framehash.h): every present while a run wants it, in-between frames too
+    if (framehash::wanted()) {
+        static uint32_t grid[framehash::kTiles];
+        const bool got = picture && capture_tile_grid(picture, framehash::kGridX, framehash::kGridY, grid);
+        framehash::add(got ? grid : nullptr, picture ? picture->img.pw : 0, picture ? picture->img.ph : 0, held);
+    }
     static uint64_t lastDraws = 0;
     static bool used = false;
     const uint64_t draws = R.drawCount - lastDraws;

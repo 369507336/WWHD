@@ -24,7 +24,6 @@ namespace gx2 { extern uint32_t g_render_thread_handle; }  // (gx2_core.cpp: rtc
 #include "../mods/mods.h"
 #include "../interp.h"  // (2026-12-09) the shadow triage commands
 #include "../mods/warps.h"
-#include "../hle/olv_park.h"
 #include "../runtime.h"
 #include "../overlay/hostui.h"
 #include "debug_server.h"
@@ -35,6 +34,7 @@ namespace gx2 { extern uint32_t g_render_thread_handle; }  // (gx2_core.cpp: rtc
 #include "audio_guard_switch.h"
 #include "thread_sampler.h"
 #include "bench_switch.h"
+#include "../framehash.h"  // (10 Dec 2026)
 #include "hittrace_switch.h"
 #include "controller_lost_switch.h"
 #ifdef WWHD_PGO_GEN
@@ -238,12 +238,6 @@ debugsrv::Reply bgshaders(const debugsrv::Args& a) {
                                                                                        : background_shaders::status()));
 }
 
-// "hudmark [0|1]": the Dev tab's "FXAA at the game's HUD start" (issue #58), not saved
-debugsrv::Reply hudmark(const debugsrv::Args& a) {
-    if (!a.empty()) gfxsw::set_fxaa_hud_marks(a[0] != "0");
-    return debugsrv::ok(std::string("hudmark ") + (gfxsw::fxaa_hud_marks() ? "on" : "off") + ", fxaa " +
-                        (gfxsw::fxaa() ? "on" : "off"));
-}
 // "bloom [0|1]" / "blur [0|1]": the Switch tab's Bloom and Distance blur (gfxsw::set_bloom, set_distance_blur), not saved
 debugsrv::Reply bloom(const debugsrv::Args& a) {
     if (!a.empty()) gfxsw::set_bloom(a[0] != "0");
@@ -533,6 +527,17 @@ debugsrv::Reply rsync_cmd(const debugsrv::Args& a) {
     return debugsrv::ok(std::string("rsync ") + std::to_string(m) + (m == 0 ? " (fence off)" : m == 1 ? " (fence in every stage)" : " (fence in the stage list)") +
                         "; stages " + shadow_debug::rsync_stages(add, del) + " (* this session or [dev])");
 }
+// (10 Dec 2026) "framehash [N]": the flicker detector (framehash.h), read-only: hashes the next N presented frames
+// (default 600, at most 3000) as a tile grid and reports the tiles that flickered (A B A, A B B A). Waits for the
+// frames (the readback slows them), at most N / 10 + 30 seconds.
+debugsrv::Reply framehash_cmd(const debugsrv::Args& a) {
+    const uint32_t n = a.empty() ? 600u : uint32_t(std::clamp(atoi(a[0].c_str()), 3, int(framehash::kMaxFrames)));
+    if (!framehash::start(n)) return debugsrv::err("framehash: a run is going on");
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30 + n / 10);
+    while (!framehash::done() && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    return debugsrv::ok(framehash::finish());
+}
 debugsrv::Reply shadowstat_cmd(const debugsrv::Args&) { return debugsrv::ok("shadowstat: " + shadow_debug::stat()); }
 debugsrv::Reply shadowsplit_cmd(const debugsrv::Args& a) {
     const int v = interp_fx::set_split(a.empty() ? -1 : atoi(a[0].c_str()) != 0);
@@ -591,10 +596,6 @@ debugsrv::Reply fastmtx_cmd(const debugsrv::Args& a) {
 }
 debugsrv::Reply fastsend_cmd(const debugsrv::Args& a) {
     return debugsrv::ok(threads::fast_send(a.empty() ? -1 : atoi(a[0].c_str())));
-}
-debugsrv::Reply miiverse(const debugsrv::Args& a) {
-    if (!a.empty()) hle_olv::set_parked(atoi(a[0].c_str()) == 0);  // miiverse 0 = the thread stopped
-    return debugsrv::ok(std::string("miiverse ") + (hle_olv::parked() ? "0 (parked)" : "1 (running, 1 ms nap per step)"));
 }
 
 // (this fork) "ctrlscreen [version] [single] [flag1] [mode]": the controller-lost pause and the system's controller screen now
@@ -727,7 +728,6 @@ void start() {
     debugsrv::add_command("noao", "noao [0|1]             (test) skip the ambient-occlusion pass", noao);
     debugsrv::add_command("ctrlscreen", "ctrlscreen [ver] [single] [flag1] [mode]  (test) the controller-lost pause and screen now",
                           ctrlscreen);
-    debugsrv::add_command("miiverse", "miiverse [0|1]         (test) 0 parks the Miiverse thread", miiverse);
     debugsrv::add_command("repeatdraw", "repeatdraw [0|1]       (test) repeat-draw fast path (started with WWHD_DK_REPEAT_DRAW=1)",
                           repeatdraw);
     debugsrv::add_command("fastsend", "fastsend [0|1|2|3]     (test) frame-thread sends without the queue mutex (2 counters, 3 senders)",
@@ -752,6 +752,7 @@ void start() {
     debugsrv::add_command("mapstate", "mapstate               (read-only) the menu's MAP tab: UI, map screen, sea chart and its pages' states",
                           mapstate_cmd);
     debugsrv::add_command("rsync", "rsync [0|1|2] | add NAME | del NAME  the shadow fence live: off, every stage, the stage list (not saved)", rsync_cmd);
+    debugsrv::add_command("framehash", "framehash [N]          (read-only) flicker detector: tiles that flicker in the next N frames (600)", framehash_cmd);
     debugsrv::add_command("shadowstat", "shadowstat             (read-only) shadow sync and fence counters since the last shadowstat; stage, switches", shadowstat_cmd);
     debugsrv::add_command("shadowsplit", "shadowsplit [0|1]      the shadow split-distance blend between steps, live (not saved)", shadowsplit_cmd);
     debugsrv::add_command("exactcull", "exactcull [0|1]        the exact step camera for culling and shadow cascades, live (not saved)", exactcull_cmd);
@@ -777,7 +778,6 @@ void start() {
     debugsrv::add_command("core3", "core3 [0|1]            background shader compiles on core 3 (test)", core3);
     debugsrv::add_command("guestcore3", "guestcore3 [0|1]       guest threads of cores 0/2 also on core 3 (test)", guestcore3);
     debugsrv::add_command("pacing", "pacing [0|1]           frame pacing: 1 swap interval the game's, 0 always 1", pacing);
-    debugsrv::add_command("hudmark", "hudmark [0|1]          FXAA at the game's HUD start, 0 the guess alone (not saved)", hudmark);
     debugsrv::add_command("res", "res [scale] [dyn 0|1]  internal resolution 0.5..2, from the next frame (test; not saved)", res);
     debugsrv::add_command("bloom", "bloom [0|1]            the Switch tab's Bloom (not saved)", bloom);
     debugsrv::add_command("blur", "blur [0|1]             the Switch tab's Distance blur (not saved)", blur);

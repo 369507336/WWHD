@@ -358,13 +358,10 @@ void apply_at_start() {
             if (hostui::get(kKeyFrameRate, v) && !v.empty())
                 LOG("[interp] saved frame rate %s not applied: set in [dev] (WWHD_INTERP / WWHD_INTERP_FPS / WWHD_TRUE60)", v.c_str());
         } else if (hostui::get(kKeyFrameRate, v) && !v.empty()) {
-            std::string dev;
-            const bool dev_on = hostui::get(kKeyDevOptions, dev) && dev == "1";
-            if (v == "true60" && dev_on) interp::set_mode(2);
-            else if (v == "true60") {
-                // (this fork, 2026-12-09) True 60 is a developer option now (the menu shows it only with developer
-                // options): without them a saved True 60 starts as 60 fps frame interpolation (as upstream's #407)
-                LOG("[settings] True 60 (experimental) is a developer option now: starting with 60 fps frame interpolation");
+            if (v == "true60") {
+                // (this fork, 2026-12-10) True 60 is no longer offered (the menu choice is gone): a saved True 60
+                // starts as 60 fps frame interpolation (as upstream's #407); [dev] WWHD_TRUE60 still turns it on
+                LOG("[settings] True 60 (experimental) is no longer offered: starting with 60 fps frame interpolation");
                 interp::set_fps(60);
                 interp::set_mode(1);
             } else if (int f = atoi(v.c_str()); f > 30) {

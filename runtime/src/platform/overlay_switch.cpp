@@ -25,7 +25,6 @@
 #include "../mods/mods.h"
 #include "../mods/warps.h"
 #include "../motion/motion.h"
-#include "../hle/olv_park.h"
 #include "../input_map.h"
 #include "../overlay/extensions.h"
 #include "../overlay/release_gate.h"
@@ -241,12 +240,9 @@ void tab_picture() {
         if (radio_tip(lbl(tx.fps30, "interp0").c_str(), m == 0, tx.fps30Tip)) choose(0);
         ImGui::SameLine();
         if (radio_tip(lbl(tx.fpsInterp, "interp1").c_str(), m == 1 && interp::fps() == 60, tx.fpsInterpTip)) choose(1);
-        // (this fork, 2026-12-09) True 60 (experimental) is a developer option now: the old mechanism upstream retired
-        // in #407 ("broken in many places"). Shown with developer options on, or while it is the setting.
-        if (dev_options() || m == 2) {
-            ImGui::SameLine();
-            if (radio_tip(lbl(tx.fpsTrue60, "interp2").c_str(), m == 2, tx.fpsTrue60Tip)) choose(2);
-        }
+        // (this fork, 2026-12-10) no True 60 (experimental): the old mechanism upstream retired in #407 ("broken in
+        // many places"); a saved True 60 starts as 60 fps frame interpolation (settings_switch.cpp). [dev] WWHD_TRUE60
+        // still turns it on for a test.
 #ifdef __SWITCH2__
         // (local) 40 fps: 3 refreshes per frame on the 120 Hz screen (backend.cpp asks the display for 120 Hz)
         if (radio_tip("40 fps##interp40", m == 1 && interp::fps() == 40,
@@ -892,7 +888,14 @@ void tab_developer() {
         if ((saved == 1) != debug_switch::running()) note("Applies at the next start.");
     }
     heading("Draw optimizations (A/B test)");
+    // (this fork, 10 Dec 2026, Dev tab tidy-up: records/research/dev_tab_tidy.md) only the render profiler and the
+    // three flicker suspects (shadow flicker triage) are shown; the others keep their defaults, and their [dev]
+    // variables (WWHD_DK_*) still set them at start for an A/B.
+    int shownOpts = 0;
     for (int i = 0; i < gfxsw::kDrawOpts; i++) {
+        if (i != gfxsw::kOptProfiler && i != gfxsw::kOptDepthOnly && i != gfxsw::kOptTexSharedCache &&
+            i != gfxsw::kOptRegGens)
+            continue;
         static const char* const names[] = {"Skip unchanged fixed state", "Shadow draws without the pixel shader",
                                             "Cache textures of shared surfaces", "Keep vertex layouts",
                                             "Submit every 1024 draws", "Render profiler (slower)",
@@ -919,32 +922,15 @@ void tab_developer() {
         };
         static_assert(sizeof what / sizeof what[0] == gfxsw::kDrawOpts, "a text per switch");
         bool on;
-        if (i % 2) ImGui::SameLine(0, 30);
+        if (shownOpts++ % 2) ImGui::SameLine(0, 30);
         if (check(names[i], gfxsw::draw_opt(i), &on)) gfxsw::set_draw_opt(i, on);
         help(what[i]);
     }
     help("Turn them off and on again in the same spot: the log marks each change with its frame.\n"
          "Not saved: they are on again at the next start.");
     heading("Shaders");
-    {
-        const int cur = gfxsw::shader_compile_threads();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Shader compile threads");
-        for (int n = 0; n <= 3; n++) {
-            ImGui::SameLine();
-            char label[16];
-            snprintf(label, sizeof label, n ? "%d##shthr" : "Auto##shthr", n);
-            static const char* const tips[] = {
-                "Automatic (default): three threads while the picture waits for its shaders (the option below, the\n"
-                "start-up), one otherwise.",
-                "One thread compiles the shaders the game is waiting for (how it was before the test).",
-                "Two threads, always. In play they take about 3 fps while they run.",
-                "Three threads, always. In play they take about 3 fps while they run."};
-            if (radio_tip(label, cur == n, tips[n])) gfxsw::set_shader_compile_threads(n);
-        }
-        help("How many threads compile the shaders the game is waiting for (a new place, an item seen for the\n"
-             "first time). Not saved.");
-    }
+    // (this fork, 10 Dec 2026) the shader compile threads are Auto (the row is gone; [dev] WWHD_DK_SHADER_THREADS or
+    // the debug command "shaderthreads" for a test)
     {
         // (#49) a model seen for the first time: wait for its shaders instead of drawing it piece by piece
         const int cur = shader_wait::mode();
@@ -966,24 +952,8 @@ void tab_developer() {
         help("Issue #49: what a draw does while its shader compiles. Saved. The log's [shader-wait] lines say how\n"
              "long it waited.");
     }
-    heading("Edge smoothing (test)");
-    {
-        // (issue #58) not saved: on again at the next start (debug server: hudmark)
-        bool v;
-        if (check("FXAA at the game's HUD start", gfxsw::fxaa_hud_marks(), &v)) gfxsw::set_fxaa_hud_marks(v);
-        help("With Edge smoothing (FXAA) on: the picture is smoothed where the game begins drawing its HUD and menus.\n"
-             "Off: where the renderer guesses it from the draws (as before), which a fade or a 2D pass before the HUD\n"
-             "can start too early. Nothing changes with FXAA off. Not saved: on again at the next start.");
-    }
-    heading("Performance tests");
-    {
-        // not saved: off at the next start (debug server: miiverse; shadowscale and noao are in the Picture tab)
-        bool stop;
-        if (check("Stop the Miiverse thread", hle_olv::parked(), &stop)) hle_olv::set_parked(stop);
-        help("Test: the game's Miiverse thread (Tingle Bottle and Miiverse requests, which always fail here) stops\n"
-             "instead of running a step every millisecond. Measured: no change in fps or\n"
-             "main-thread time in the four Outset views. Not saved: off at the next start.");
-    }
+    // (this fork, 10 Dec 2026) "FXAA at the game's HUD start" (issue #58) is always on (the row and the "hudmark"
+    // command are gone); "Stop the Miiverse thread" is gone (no gain, measured 2 Dec)
     heading("Controller and screen (test)");
     // (Debug: the GamePad view is not offered to players) which Wii U controller the Switch controller is: the game's own control mode must match it (with
     // the Pro Controller chosen here the GamePad lies on the table and sends nothing, system_stubs.cpp)

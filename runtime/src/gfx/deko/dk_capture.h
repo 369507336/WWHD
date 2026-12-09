@@ -75,6 +75,9 @@ uint64_t capture_done_frame();
 bool capture_hash_image(Surface* s, uint64_t& hash, uint16_t* tiles = nullptr);  // tiles: 8x8 grid (lockstep::kTiles)
 // the hash's readback block freed (the run is over)
 void capture_hash_release();
+// (this fork, 10 Dec 2026) framehash (framehash.h), render thread: the same readback, a 32-bit hash per tile of a
+// gx x gy grid into tiles (gx * gy of them); false: no image or no readback
+bool capture_tile_grid(Surface* s, uint32_t gx, uint32_t gy, uint32_t* tiles);
 
 // surfaces.cpp: level 0, layer 0 of s's guest data as upload_surface stages it (detiled and converted to
 // s->fmt.image's layout, rows of blocks without padding); changed: the guest data no longer hashes as it
