@@ -63,16 +63,19 @@ void log_kept(uint32_t camera, const mods::targeting_letterbox::Context& state) 
     static uint64_t last = ~0ull;
     const uint32_t play = GD(0x1046F0B0), status0 = ld32(play + 0x5CD8);
     const int32_t force = static_cast<int32_t>(ld32(camera + 0x604));
-    const uint64_t key = uint64_t(state.size & 0xFF) << 48 | uint64_t(state.mode & 0xFFFF) << 32 |
+    const uint64_t key = uint64_t(ld32(camera + 0x414) & 0xFF) << 56 | uint64_t(state.size & 0xFF) << 48 | uint64_t(state.mode & 0xFFFF) << 32 |
                          uint64_t(status0 & (mods::targeting_letterbox::kAimStatus | mods::targeting_letterbox::kLaunchStatus)) << 8 |
                          state.event | state.scripted << 1 | state.minigame << 2 | state.attention << 3 | state.normal_write << 4 |
                          (force >= 0) << 5;
     if (key == last) return;
     last = key;
+    // (local, 2026-12-10) and the scripted camera's type and requester (Link's or not), to name a new item scene
+    const uint32_t link = ld32(play + 0x5B34);
     LOG("[letterbox] bars kept: trim size %u, camera mode %u, player status0 %08X status1 %08X, event %u scripted %u "
-        "minigame %u attention %u targeting write %u, forced trim %d",
+        "minigame %u attention %u targeting write %u, forced trim %d, camera type %02X by Link %u",
         state.size, state.mode, status0, ld32(play + 0x5CDC), state.event, state.scripted, state.minigame, state.attention,
-        state.normal_write, force);
+        state.normal_write, force, ld32(camera + 0x414),
+        link != 0 && ld32(camera + 0x410) == ld32(link + 4));
 }
 }
 namespace mods {
@@ -199,8 +202,8 @@ extern "C" void site_024FF93C(Cpu* c) {
         const uint64_t now = step();
         if ((last_step == ~0ull || now > last_step + 1) && logged < 20) {
             ++logged;
-            LOG("[letterbox] item scene bars removed: camera mode %u, player status1 %08X",
-                state.mode, ld32(GD(0x1046F0B0) + 0x5CDC));
+            LOG("[letterbox] item scene bars removed: camera type %02X, camera mode %u, player status1 %08X",
+                ld32(camera + 0x414), state.mode, ld32(GD(0x1046F0B0) + 0x5CDC));
         }
         last_step = now;
     }

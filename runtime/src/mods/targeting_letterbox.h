@@ -18,11 +18,17 @@ struct Context {
 // only a "Type" parameter, so eventCamera keeps its default trim 2 ("CINESCO", 024FF33C; a "Trim" parameter would give
 // STAN 0, VIST 1, DEMO 3, NONE 4, KEEP) and CalcTrimSize grows the size-2 bars while no event runs (024FF914).
 // Real cutscenes play the event manager's camera instead (flag clear, play +0x52E4), and the other StartEventCamera
-// users have other types (Wind Waker 0x0C, death 9, ship warp 0x0E, the thrown bottle's camera 6): they keep their bars.
+// users have other types (death 9, ship warp 0x0E, the thrown bottle's camera 6): they keep their bars.
+// (local, 2026-12-10) The Wind Waker: raising the baton and conducting (procTact's start, 023E984C: status1 0x1) calls
+// StartEventCamera with type 0x0C and no parameter at all, the same default trim 2, and the bars grew in the same way
+// (Tyson's play report, 9 Dec). It is Link's item scene too. What a song then does (wind change, the Ballad of Gales
+// warp, the Command Melody, the sages' songs) runs as an event (event 1 or the event manager's camera): bars kept.
 constexpr uint32_t kActorEventCamera = 0x20000000;
 constexpr uint32_t kItemSceneCameraType = 0x12;
+constexpr uint32_t kBatonCameraType = 0x0C;
 constexpr bool item_scene(uint32_t camera_flags, uint32_t camera_type, uint32_t requester, uint32_t link_id) {
-    return (camera_flags & kActorEventCamera) != 0 && camera_type == kItemSceneCameraType && link_id != 0 &&
+    return (camera_flags & kActorEventCamera) != 0 &&
+           (camera_type == kItemSceneCameraType || camera_type == kBatonCameraType) && link_id != 0 &&
            requester == link_id;
 }
 // (local, 2026-12-04) the item scenes' size-2 bars, under the same switch; events keep theirs (the event check is the

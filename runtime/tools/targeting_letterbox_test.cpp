@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
         assert(ld32(camera + 0x600) == 1);
     }
     // (local, 2026-12-04) Link's item scenes (event camera type 0x12 that Link started: the Chu jelly, bottles, bait)
-    // lose their size-2 bars with the bars off; other event cameras, other callers, other sizes and events keep them.
+    // and (2026-12-10) the Wind Waker's camera, type 0x0C, lose their size-2 bars with the bars off; other event cameras, other callers, other sizes and events keep them.
     const uint32_t link = camera + 0x2000;
     st32(play + 0x5B34, link); st32(link + 4, 77);
     st32(play + 0x52E4, 0); st8(play + 0x5CEA, 0); st8(play + 0x581C, 0);
@@ -145,7 +145,7 @@ int main(int argc, char** argv) {
         Cpu c{}; c.r[31] = camera; c.f[12].ps0 = c.f[12].ps1 = 80;
         Cpu before = c;
         ++now; site_024FF93C(&c);
-        const bool removed = !on && size == 2 && flags && type == 0x12 && requester == 77 && !event;
+        const bool removed = !on && size == 2 && flags && (type == 0x12 || type == 0x0C) && requester == 77 && !event;
         if (removed) before.f[12].ps0 = before.f[12].ps1 = 0;
         assert(std::memcmp(&before, &c, sizeof(c)) == 0);
     }
