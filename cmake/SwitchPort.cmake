@@ -126,6 +126,18 @@ macro(switch_port_executable)
     target_compile_options(wwhd PRIVATE -ffixed-x28)
     target_compile_definitions(wwhd PRIVATE PPC_BASE_REG=1)
   endif()
+  # (this fork) WWHD_SWITCH2_CPU: the game code and the runtime compiled for the Switch 2's own CPU, the Cortex-A78C
+  # (ARMv8.2: LSE atomics, A78 scheduling; libounce's switch2_cpu.mk), in place of devkitPro's Switch 1 flags
+  # (armv8-a, tuned for the A57). The later -march wins over the toolchain's. Off by default until measured.
+  option(WWHD_SWITCH2_CPU "Switch 2: compile the game code and runtime for the Cortex-A78C" OFF)
+  set(WWHD_SWITCH2_CPU_FLAGS "-march=armv8.2-a+crc+crypto+rcpc+dotprod+ssbs -mtune=cortex-a78c" CACHE STRING
+      "Switch 2: the CPU flags WWHD_SWITCH2_CPU adds (e.g. -mtune=cortex-a78c alone)")
+  if(WWHD_SWITCH2 AND WWHD_SWITCH2_CPU)
+    string(REPLACE "," " " _wwhd_cpu "${WWHD_SWITCH2_CPU_FLAGS}")  # (build.sh passes them with commas)
+    separate_arguments(_wwhd_cpu UNIX_COMMAND "${_wwhd_cpu}")
+    target_compile_options(gamecode PRIVATE ${_wwhd_cpu})
+    target_compile_options(wwhd PRIVATE ${_wwhd_cpu})
+  endif()
   # (this fork) the runtime's extern symbols hidden: devkitPro's toolchain is -fPIC, which loads every extern symbol
   # with default visibility through the GOT (runtime/include/switch_visibility.h); the game code gets the same
   # from switch_code_align.h. WWHD_SWITCH_HIDDEN=OFF for a build without it.

@@ -98,6 +98,10 @@ options="-DWWHD_RENDERER=DEKO3D -DWWHD_DEKO3D_DEBUG_LIB=$debuglib -DWWHD_SWITCH_
 # (this fork) WWHD_HEAP_CENSUS=ON: a diagnostics build that counts malloc by call site (the debug server's heap
 # command); passed every time, so the next build without it is a normal one again
 options="$options -DWWHD_HEAP_CENSUS=${WWHD_HEAP_CENSUS:-OFF}"
+# (this fork) WWHD_SWITCH2_CPU=ON: compile for the Switch 2's Cortex-A78C (cmake/SwitchPort.cmake); passed every time
+options="$options -DWWHD_SWITCH2_CPU=${WWHD_SWITCH2_CPU:-OFF}"
+# (WWHD_SWITCH2_CPU_FLAGS: the flags with commas between them, no spaces: $options is expanded unquoted)
+[[ -n ${WWHD_SWITCH2_CPU_FLAGS:-} ]] && options="$options -DWWHD_SWITCH2_CPU_FLAGS=$WWHD_SWITCH2_CPU_FLAGS"
 # (this fork) profile-guided optimisation, docs/pgo.md: WWHD_PGO=GEN (training build) or USE (with WWHD_PGO_DIR, the .gcda
 # files); passed every time like the options above
 options="$options -DWWHD_PGO=${WWHD_PGO:-OFF}"
