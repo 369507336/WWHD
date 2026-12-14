@@ -6,6 +6,113 @@ changelog (ZeldaWWHDRecomp), kept as it comes with each upstream sync.
 Frame rates below were measured in handheld on one Switch 2, at 1080p with the 120 fps setting, unless a line says
 otherwise. Your numbers will differ by spot and by session.
 
+## v0.5.0 (date set at release)
+
+HD packs aren't included with the port: they are made from the game's own pictures. A future update's setup can
+make one from your own game files.
+
+### Picture
+
+- **Shadows and lights no longer flicker.** The wait that keeps the shadows in step with the frame they belong to was
+  on only in Beedle's shop, the submarines, below deck on Tetra's ship and the Islet of Steel. Flicker logged in 12
+  places across the game, in dungeons and on islands, showed shadow and light flicker outside those rooms too, at every frame rate including 30 fps. The wait is now on
+  everywhere: it cleared the flicker at 7 of the 9 places the flicker detector can read, and at all 3 checked by eye.
+  It costs nothing at 60 fps and nothing measurable in handheld. Docked at 120 fps on a 120 Hz TV, the heaviest rooms
+  (a room of Hyrule Castle, for one) can drop from 90 to 60 fps. Listed in the Changes tab as "Shadow
+  and light sync". `WWHD_SHADOW_RSYNC=2` under `[dev]` brings back the old room list, `=0` turns the wait off.
+- **New: HD 2D art** (Video tab: Off / 2x / 4x; 2x suggested). Every 2D texture of the game drawn from a sharper
+  copy: the HUD, icons, menus, the sea chart and maps, the title logo, button prompts, fonts and text baked into
+  pictures, the end credits' stamps and the 2D effects. Same look, upscaled twice or four times with a conservative
+  model; a few textures stay as the original where upscaling changed them (fine patterns, thin strokes). Switches
+  live, without a flash. Measured on the console: no change in frame rate or frame times at Windfall, Outset or
+  Dragon Roost; at most 82 MiB of memory at 4x. Needs a pack on the SD card (see above); without one the choices are
+  greyed out and the row's help says why.
+- **New: HD world textures (trial)** (Video tab, Off by default; 2x). The textures of the 3D world (ground,
+  buildings, characters, props, the sea and sky) from an upscaled copy, on its own setting apart from the 2D art.
+  On the console: 80 to 170 MiB shown per place, no frame-rate change. Needs a pack, as above. 4x is a developer
+  option (it looked the same as 2x for about four times the memory).
+- **New: Vibrance** (Picture tab, 0 to 100%, default 0%): richer colours without clipping and without changing the
+  brightness (saturation about 25 to 45% higher at 100%). No measurable cost.
+- **Memory budget for the HD art:** replacements share a budget (1024 MiB by default); when it is full, a texture is
+  drawn from the original instead ("no room" in the log), and nothing flashes when you switch.
+- **Guards for the HD textures.** After a crash during a tour of the world with HD textures on, two faults were
+  found in the code: a texture's new replacement could push out the texture itself while it was being uploaded, and
+  the game drawing into a texture (a render target or a copy) could write into its replacement image. Both are
+  guarded now.
+
+### Frame interpolation (40 to 120 fps), fixes from upstream ZeldaWWHDRecomp
+
+- **Camera along walls:** turning the camera along a wall no longer moves it in 30 fps steps; the in-between frames
+  are blended and never go further out than the wall allows (upstream #585, PR #644).
+- **Music fades at game speed:** music fades, cross-fades between tracks and the music ducking under the menus take
+  as long as at 30 fps; they ran 2 to 4 times too fast (upstream 3bce25d3).
+- **Light changes at game speed:** weather colour changes, the day and night light fade and the colour flashes of
+  item gets and arrows run at game speed; they ran 2 to 4 times too fast (upstream #595).
+- **Cut trees:** the top of a cut tree no longer comes to rest at an in-between angle (upstream #601).
+- **Message box icons:** the animated button icons in message boxes play at game speed (upstream #615).
+- **Culling at sea:** where two cameras are drawn (on the sea), things such as floating barrels are culled with the
+  right camera, so they act on the same steps as at 30 fps (upstream #617).
+- **Ballad of Gales:** the whirlwind sound when you arrive plays again; sounds started right after an area change are
+  no longer dropped (upstream #533).
+- **True 60 (experimental) is gone from the Video tab.** It is the old mechanism upstream retired as broken in many
+  places (#407). A saved True 60 starts as 60 fps frame interpolation.
+
+### Item menu
+
+- **+ always opens on Items, and a tap of Minus always on the map**, whatever tab was used last. Before, after a
+  Minus tap the next + opened on the map too.
+- **The Bottles tab is gone.** It only listed Tingle Bottles from other players, which came from Miiverse: none ever
+  wash up now, and its Settings were Miiverse's. ZL and ZR switch between Items and MAP, and the cursor stops at MAP.
+  The Tingle Bottle item is unchanged.
+- **Tingle's bottle lines** no longer promise what the port cannot do (Switch wording, English, French and Spanish):
+  Tingle in the Windfall jail no longer offers to give your Tingle Bottles "a little extra oomph", and on Tingle
+  Island the bottle-sending is told in the past. In French the bottle's button label reads "Bouteille" instead of
+  "Envoyer" (Send).
+
+### Mods
+
+- **New: Dropped items stay** (Mods tab, Gameplay; **on by default**). Dropped rupees, hearts and other items lie 30
+  seconds instead of 8 before the game's own 2-second blink. At most 30 wait in an area; past that the oldest blink
+  first. Items placed in the level and keys are the game's own as before, and items still sink in water, fall into
+  lava or pits, and go with a scene change.
+- **New: Soft chest light** (Mods tab, off by default). When a chest opens with the full animation, its light shaft
+  is dimmer, fades in, and is wider and lower; the scene darkens less; the flash particles are softer and the
+  sparkles larger and more numerous. Still being worked on: chests can still show bright sheets of light, so it
+  ships unticked.
+- **No letterbox when raising the Wind Waker.** With "Letterbox while targeting" unticked, the cinema bars started to
+  come in while raising the baton and conducting, as they did for the item scenes fixed in v0.4.0. They now stay off.
+  What a song then does (the wind changing, the Ballad of Gales, the Command Melody) keeps its bars.
+
+### Changes tab
+
+- New lines: Shadow and light sync and Dropped items stay (port defaults), Bottles tab hidden, and HD 2D art, HD
+  world textures and Vibrance when on. The Minus line says that + always opens on Items.
+
+### Other
+
+- **The NRO carries the WWHD icon** in hbmenu and on the HOME menu forwarder, with no extra build step.
+
+### For testers and developers
+
+- **Dev tab tidied up.** The proven draw optimization rows are gone (their defaults stay, and their `WWHD_DK_*`
+  variables under `[dev]` still work for an A/B); "Shader compile threads" stays on Auto, "FXAA at the game's HUD
+  start" is always on, and "Stop the Miiverse thread" is gone. New: **Flicker spots** ("Log spot" saves a state and
+  a note of where a flicker was seen).
+- **Minimum camera distance** (developer option, trial, in Camera distance's options): the field camera never comes
+  closer than the set distance, except where walls or the ground pull it in.
+- **Replayed draws** (test only, off): a port of upstream's cheap in-between frames, `WWHD_REPLAY_DRAWS=0|8|1` under
+  `[dev]`. Main thread 21 to 36% lighter in handheld, no frame-rate change there; not for players yet.
+- New debug server commands (all read-only or live only, nothing saved): `framehash [N]` (a flicker detector),
+  `hd2d` / `hd2d3d 0|2|4`, `vibrance 0-100`, `df [path]`, `hd2dguard 0|1`, `logsync 0|1`, `camprobe [steps]`,
+  `heaps [seconds]`, `softchest 0|1|2`, `mapstate`, and for the shadow flicker `rsync 0|1|2`, `shadowstat`,
+  `shadowsplit 0|1`, `exactcull 0|1`.
+- New `[dev]` variables: `WWHD_HD2D_BUDGET_MB`, `WWHD_DROPPED_ITEMS_SECONDS`, `WWHD_DROPPED_ITEMS_CAP`,
+  `WWHD_BOTTLES_TAB=1`, `WWHD_SOFT_CHEST_SHAPE=narrow`, `WWHD_SHADOW_FENCE_STAGES=Name,...`, and switches that turn
+  the upstream interpolation fixes off for an A/B (`WWHD_INTERP_CAM_WALL=0`, `WWHD_SND_PLAYER_EVERY_PASS=1`,
+  `WWHD_INTERP_KANKYO_KEEP=0`, `WWHD_INTERP_TREE_MTX=0`, `WWHD_INTERP_CULL_ALL_CAMS=0`).
+- Build option `WWHD_SWITCH2_CPU` (off): compiles for the Switch 2's Cortex-A78C. Measured 1.4 to 5% slower than the
+  default flags; kept for a retest after a compiler update.
+
 ## v0.4.0 (6 December 2026)
 
 ### Fixes

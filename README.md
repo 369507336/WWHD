@@ -24,26 +24,26 @@ here for anyone who'd like to try them and help test.
 > [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp). The recompiler, the runtime, the renderer
 > and the Switch 2 port are theirs; everything below is built on top of their work.
 
-## What's new in v0.4.0
+## What's new in v0.5.0
 
-- **New Changes tab** in the settings menu: everything this port does differently from the original game, in one
-  list, marked as a port default or your own setting.
-- **Hold + and Minus together for 2 seconds to quit** to hbmenu, from anywhere.
-- **Finishing blow pause is now Off by default:** no more 200 ms freeze when a blow defeats an enemy, which looked
-  like a stutter at high frame rates. Short and Original are in the Mods tab.
-- **A tap of Minus opens the map**, and **ZL / ZR change tabs** in the + menu.
-- **No crash after a long stay in the item menu**, and closing the settings menu with B no longer swings the sword.
-- **The game pauses when the controller goes** (on by default), and opens the system's controller screen.
-- **Shortcuts: Restart and Quit** (+ in the settings menu), greyed out for a moment so a double press can't quit.
-- **Switch wording:** messages written for the Wii U GamePad and Miiverse say what works on this port (on by default).
-- **Docked 120 fps steps down to 90 instead of 60**, as in handheld: about a third more frames in busy views
-  (slightly uneven on TVs without VRR).
-- **Mods:** the boost ring and the climb wheel now show on the Switch, with a position setting; new **Camera
-  distance** (with its own setting for sailing) and **Seamless landing** options (both off by default).
-- **The game's main thread is 4 to 5% lighter**: five speed-ups, now on by default. No frame-rate change yet; it is
-  headroom.
-- **Every settings-menu text in all six languages**, and no more getting stuck on Quit Game when moving down a list.
+- **Shadows and lights no longer flicker:** the fix that was on only in Beedle's shop and a few ship interiors is now
+  on everywhere. Docked at 120 fps on a 120 Hz TV, the heaviest rooms can drop from 90 to 60 fps.
+- **HD 2D art** (Video tab, Off / 2x / 4x): the HUD, menus, maps, icons, fonts and the title drawn from sharper
+  copies, same look, no frame-rate cost. **HD world textures (trial)** (Off by default): sharper ground, buildings,
+  characters and sea at 2x. HD packs aren't included with the port: a future update's setup can make one from your own
+  game files.
+- **Vibrance** (Picture tab): richer colours without clipping, 0% by default.
+- **Dropped items stay** (on by default): dropped rupees and hearts wait 30 seconds instead of 8 before they blink
+  and vanish, up to 30 at a time in an area.
+- **Item menu:** + always opens on Items and a Minus tap on the map; the Miiverse-only Bottles tab is gone, and
+  Tingle's bottle lines no longer promise what the port cannot do.
+- **Smoother at 60 and 120 fps:** fixes from upstream for the camera along walls, music fades, light changes, cut
+  trees, message box icons and culling at sea.
+- **No letterbox when raising the Wind Waker** with "Letterbox while targeting" unticked.
+- **Soft chest light** (Mods tab, off by default while it is still being worked on).
 
+v0.4.0 brought the Changes tab, quitting with + and Minus held, the Finishing blow pause off by default, the Minus
+map tap and ZL / ZR tabs, the controller-lost pause, Switch wording and docked 120 fps stepping down to 90.
 v0.3.0 brought dynamic resolution by frame-rate tier, the Upscaler option (SGSR by default), 1080p as the default
 in handheld too, and the end of the shadow-sync stalls. v0.2.0 brought the end of poor sessions, the shadow flicker
 fix limited to Beedle's shop, resolution by name, Sharpening and no letterbox for the grappling hook.
