@@ -39,10 +39,6 @@ void set_fxaa(bool on);
 // any thread, from the next frame
 int sharpen_level();
 void set_sharpen_level(int level);
-// (issue #58, A/B test in the Dev tab, not saved) FXAA at the HUD's start as the game marks it (on, the default) or
-// at the per-draw guess alone (off, as before)
-bool fxaa_hud_marks();
-void set_fxaa_hud_marks(bool on);
 // (local, item 7 phase 2) the upscaler: how the 3D scene is enlarged into the 1920x1080 picture when it is smaller
 // (720p, 900p, dynamic resolution, the GamePad picture in Off-TV Play), before sharpening and the HUD: 0 Stretch, 1 FSR 1
 // (EASU), 2 SGSR (the default); any thread, from the next frame. Saved (switchUpscaler)

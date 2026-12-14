@@ -1698,12 +1698,12 @@ void frame_stats() {
             (unsigned long long)ds.samplerEvictions, (unsigned long long)g_hitches);
         LOG("[dk] internal resolution %.2f (requested %.2f; dynamic %s); %llu render targets resampled, %llu from kept "
             "images (%zu MiB kept); HUD at full resolution in %.0f%% of frames; FXAA %s, in %.0f%% of frames (at the "
-            "game's HUD start in %.0f%%, at the frame's end in %.0f%%%s); sharpening %d, in %.0f%% of frames; upscaler %s, "
+            "game's HUD start in %.0f%%, at the frame's end in %.0f%%); sharpening %d, in %.0f%% of frames; upscaler %s, "
             "FSR 1 / SGSR in %.0f%% of frames; filter results with their slots kept %.0f%% of frames",
             double(res_scale()), double(requested_res_scale()), dynamicRes.on ? "on" : "off", (unsigned long long)p.rescales,
             (unsigned long long)p.poolHits, rescale_pool_bytes() >> 20, 100.0 * perFrame(p.hudSwitches),
             fxaa_enabled() ? "on" : "off", 100.0 * perFrame(p.fxaaPasses), 100.0 * perFrame(p.hudMarks),
-            100.0 * perFrame(p.hudMarkMissed), hud_marks_on() ? "" : ", marks off", sharpen_level(),
+            100.0 * perFrame(p.hudMarkMissed), sharpen_level(),
             100.0 * perFrame(p.sharpenPasses), upscaler_name(upscaler()), 100.0 * perFrame(p.upscalePasses),
             100.0 * perFrame(p.filterSlotSwaps));
         {  // (this fork, #37) what grows over a long session: malloc in use against its arena, and the containers
@@ -2794,8 +2794,6 @@ bool fxaa() { return gfxdk::fxaa_enabled(); }
 void set_fxaa(bool on) { gfxdk::set_fxaa(on); }
 int sharpen_level() { return gfxdk::sharpen_level(); }
 void set_sharpen_level(int level) { gfxdk::set_sharpen_level(level); }
-bool fxaa_hud_marks() { return gfxdk::hud_marks_on(); }
-void set_fxaa_hud_marks(bool on) { gfxdk::set_hud_marks(on); }
 bool bloom() { return gfxdk::bloom_enabled(); }
 void set_bloom(bool on) { gfxdk::set_bloom(on); }
 bool distance_blur() { return gfxdk::blur_enabled(); }

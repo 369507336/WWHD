@@ -49,7 +49,6 @@ bool g_traceFrame = false, g_captureDraws = false;
 namespace {
 uint64_t g_hudMarkFrame = ~0ull;  // the frame in which a layout began in the shown buffer
 uint64_t g_hudMarkUsed = ~0ull;   // the last frame whose HUD switch a mark made
-std::atomic<bool> g_hudMarks{true};  // (Dev tab, A/B) off: the guess alone, as before #58
 // the previous frame's HUD start was a mark: this one waits for its own (no guess)
 bool hud_marks_trusted() { return g_hudMarkUsed != ~0ull && R.frame - g_hudMarkUsed <= 1; }
 }  // namespace
@@ -58,7 +57,7 @@ bool hud_marks_trusted() { return g_hudMarkUsed != ~0ull && R.frame - g_hudMarkU
 // buffer in the middle of the 3D (console, Outset, 2026-11-08: 4 draws right after the sky and sea pass, before the
 // main 972-draw pass and the bloom), which as a HUD start smoothed only the sky and left the HUD to the upscale
 void hud_mark(const uint32_t* regs) {
-    if (!g_hudMarks.load(std::memory_order_relaxed) || !scene_filters_on()) return;
+    if (!scene_filters_on()) return;
     const Surface* s = shown_source();
     if (s && regs[mmCB_COLOR0_BASE] && regs[mmCB_COLOR0_BASE] == s->addr && s->readFrame == R.frame) {
         g_hudMarkFrame = R.frame;
@@ -71,7 +70,7 @@ void hud_mark(const uint32_t* regs) {
 // without them): its guess was held back for the mark, so FXAA runs at its end, on the finished picture before it
 // is copied for showing (surfaces.cpp copy_to_scan). That frame has no HUD layouts; 2D drawn otherwise is smoothed too
 void hud_mark_missed(Surface* shown) {
-    if (!scene_filters_on() || !g_hudMarks.load(std::memory_order_relaxed) || g_hudMarkUsed == R.frame ||
+    if (!scene_filters_on() || g_hudMarkUsed == R.frame ||
         !hud_marks_trusted() || shown->readFrame != R.frame)
         return;
     const bool smoothed = fxaa_enabled() && fxaa_scene(shown);
@@ -80,13 +79,6 @@ void hud_mark_missed(Surface* shown) {
     if (!smoothed && !sharpened) return;
     R.perf.hudMarkMissed++;
     if (g_traceFrame) trace_event("HUD start: no mark this frame, FXAA at its end (%s)", trace_name(shown).c_str());
-}
-bool hud_marks_on() { return g_hudMarks.load(std::memory_order_relaxed); }
-void set_hud_marks(bool on) {
-    // (turned off: the marks stop, so the frame after the last one has neither and the guess takes over)
-    if (g_hudMarks.exchange(on) != on)
-        LOG("[dk] FXAA at the game's HUD start %s (frame %llu)", on ? "on" : "off (the per-draw guess alone)",
-            (unsigned long long)R.frame);
 }
 
 namespace {

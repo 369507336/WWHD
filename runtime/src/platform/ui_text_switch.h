@@ -126,8 +126,6 @@ struct MenuTexts {
     const char* fps30Tip;
     const char* fpsInterp;
     const char* fpsInterpTip;
-    const char* fpsTrue60;
-    const char* fpsTrue60Tip;
     const char* fpsModesHelp;
     const char* keepSpeed;
     const char* keepSpeedHelp;
