@@ -442,7 +442,8 @@ void tab_picture() {
             help("Sharper HUD, menus, map and text: the upscaled pictures in switch/wwhd/hd2d on the SD card replace the "
                  "game's own as they are loaded.");
         else
-            help("Needs an HD 2D art pack in switch/wwhd/hd2d/2x or 4x on the SD card (none found).");
+            help("Needs an HD 2D art pack in switch/wwhd/hd2d/2x or 4x on the SD card (none found). Packs are not "
+                 "included: a future update's setup can make one from your own game files.");
     }
     {
         // (v0.5.0 trial) HD world textures: upscaled 3D world textures (ground, buildings, characters, props) from the
@@ -469,7 +470,8 @@ void tab_picture() {
             help("A trial: sharper ground, buildings, characters and props where the packs have them (so far only some "
                  "places). Uses more memory than the 2D art.");
         else
-            help("Needs world textures in switch/wwhd/hd2d/2x/3d or 4x/3d on the SD card (none found).");
+            help("Needs world textures in switch/wwhd/hd2d/2x/3d or 4x/3d on the SD card (none found). Packs are not "
+                 "included: a future update's setup can make one from your own game files.");
     }
     {
         // (local) Night mode: a warm tint with less blue light for night sessions; also in the + Shortcuts popup
