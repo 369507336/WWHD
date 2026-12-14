@@ -73,10 +73,10 @@ tab):
 - **Dropped items stay** (`dropped-items-stay`, 2026-12-08): on. A dropped item lies 30 seconds instead of 8 before
   the game's own 2-second blink, and at most 30 wait in an area (the oldest blink first past that). Items placed in
   the level, keys, the water mode, lava and pits, and a scene change are the game's own as before.
-- **Soft chest light** (`soft-chest-light`, 2026-12-09): on. When a big chest opens, its light shaft is about half as
-  bright, fades in, and is wider and lower; the scene darkens to 70% instead of 40%; the flash particles are softer
-  and the sparkles larger and more numerous. The game's own shaft was a blinding block of light at the camera. The
-  salvage chest's shaft and darkening follow. Visual only.
+
+Was an exception, now off by default:
+- **Soft chest light** (`soft-chest-light`, on 2026-12-09, off from v0.5.0): stays in the Mods tab, unticked. On the
+  console (15 Dec) chests still showed bright sheets of light at the camera, so it does not yet do its job.
 
 ## Clocks
 

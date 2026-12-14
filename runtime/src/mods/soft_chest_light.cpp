@@ -1,5 +1,5 @@
 // (this fork, 2026-12-09) Soft chest light: the light when a big chest opens is dimmer, wider and softer, and the
-// sparkles carry the moment. Decided by the owner 2026-12-09 (on by default: AGENTS.md); research
+// sparkles carry the moment. On by default 2026-12-09, off from v0.5.0 (AGENTS.md); research
 // records/research/soft_chest_light.md (the values and addresses below are from it, each checked in build/gen or
 // the game files).
 //
@@ -65,9 +65,10 @@ constexpr uint32_t kModelScale = 0xBC;
 // emitter fields
 constexpr uint32_t kRate = 0x38, kScaleX = 0x238, kScaleY = 0x23C, kAlpha = 0x247;
 
+// (v0.5.0) off by default: the console check of 15 Dec still showed bright sheets of light at the camera
 std::atomic<bool> g_on{[] {
     const char* e = std::getenv("WWHD_MOD_SOFT_CHEST_LIGHT");
-    return !e || (std::atoi(e) != 0);
+    return e && std::atoi(e) != 0;
 }()};
 
 bool object(uint32_t p, uint32_t size) { return (p & 3) == 0 && p >= mem::kMem2Start && p <= mem::kMem2End - size; }
