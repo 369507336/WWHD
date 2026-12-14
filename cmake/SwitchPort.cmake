@@ -373,10 +373,12 @@ macro(switch_port_executable)
     endif()
 
     # The icon: a finished 256x256 JPEG that tools/switch/build.sh made on the host (-DWWHD_NRO_ICON); without it
-    # the NRO keeps the default icon
+    # the NRO uses the committed Wind Waker HD icon at cmake/nro_icon.jpg
     set(WWHD_ICON_ARG "")
     if(WWHD_NRO_ICON AND EXISTS "${WWHD_NRO_ICON}")
       set(WWHD_ICON_ARG ICON "${WWHD_NRO_ICON}")
+    elseif(EXISTS "${CMAKE_SOURCE_DIR}/cmake/nro_icon.jpg")
+      set(WWHD_ICON_ARG ICON "${CMAKE_SOURCE_DIR}/cmake/nro_icon.jpg")
     endif()
 
     nx_create_nro(wwhd NACP "${WWHD_NACP_FILE}" ${WWHD_ICON_ARG} OUTPUT ${WWHD_NRO_OUTPUT})
