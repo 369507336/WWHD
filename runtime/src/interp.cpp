@@ -1112,7 +1112,11 @@ void pass_start(char kind) {
 // lit houses, the Forsaken Fortress searchlights, Dragon Roost Cavern, Forbidden Woods) found the bands only in Beedle's
 // shop, and the fence costs the main thread ~2.6 ms a pass elsewhere. So by default the fence is on only in the stage
 // kFenceStages (every room, every visit) and off everywhere else; a [shadow] line when it switches. Other
-// platforms keep it on everywhere. debug: WWHD_SHADOW_RSYNC=0 off everywhere, =1 on everywhere (the old default).
+// platforms keep it on everywhere.
+// (local, 2026-12-15, v0.5.0) On everywhere on the Switch 2 again: the flicker spots of 14 and 15 Dec (12 places,
+// handheld and docked) showed shadow and light flicker the stage list missed, and the fence cleared it at 7 of 9
+// readable spots and at all 3 checked by eye. Its cost: none at 60 fps; at a 120 Hz TV's 90 fps the heaviest rooms
+// (Hyroom) drop to 60. debug: WWHD_SHADOW_RSYNC=0 off everywhere, =1 on everywhere (the default), =2 the stage list.
 namespace gx2 { uint64_t render_fence_issue(); bool render_fence_wait(uint64_t id, int max_ms); void render_lag_mark(); }
 namespace shadow_rsync {
 // (local, 2026-12-02) Bands also in a submarine (Abship room 2, 2026-12-01 play), so the ship and submarine interiors
@@ -1166,14 +1170,11 @@ Mode mode() {
     if (live >= 0) return Mode(live);
     static const Mode v = [] {
         const char* e = getenv("WWHD_SHADOW_RSYNC");
-#ifdef __SWITCH2__
-        const Mode m = !e ? kPerRoom : atoi(e) == 0 ? kOff : kOn;
-#else
-        const Mode m = e && atoi(e) == 0 ? kOff : kOn;
-#endif
+        const int n = e ? atoi(e) : 1;
+        const Mode m = n == 0 ? kOff : n == 2 ? kPerRoom : kOn;
         if (m == kOff) LOG("[shadow] WWHD_SHADOW_RSYNC=0: the cascade job does not wait for the render thread");
         if (m == kOn) LOG("[shadow] the cascade job waits for the render thread in every stage%s", e ? " (WWHD_SHADOW_RSYNC)" : "");
-        if (m == kPerRoom) LOG("[shadow] the cascade job waits for the render thread in Obshop, Abship, Asoko and ShipD only (WWHD_SHADOW_RSYNC=0|1 overrides)");
+        if (m == kPerRoom) LOG("[shadow] the cascade job waits for the render thread in Obshop, Abship, Asoko and ShipD only (WWHD_SHADOW_RSYNC=2)");
         return m;
     }();
     return v;

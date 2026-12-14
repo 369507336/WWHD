@@ -157,6 +157,14 @@ std::vector<Line> lines() {
         on_off(interp::docked_vrr_mode() != 0), interp::docked_vrr_mode() == 0);
 #endif
     {
+        // (v0.5.0) the shadow fence in every stage; [dev] WWHD_SHADOW_RSYNC or debug "rsync" change it
+        const int r = shadow_debug::rsync(-1);
+        add(out, kPicture, tr("Shadow and light sync"),
+            tr("Shadows and lights are drawn with the frame they belong to, so they no longer flicker. Docked at 120 fps, "
+               "the heaviest rooms can drop from 90 to 60 fps."),
+            r == 2 ? tr("Some rooms") : on_off(r != 0), r != 1);
+    }
+    {
         using namespace switch_settings;
         const ResProfile h = res_profile(kHandheld), d = res_profile(kDocked);
         const bool port = same(h.scale, 1.5f) && same(d.scale, 1.5f) && h.dynamic && d.dynamic;

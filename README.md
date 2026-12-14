@@ -223,8 +223,8 @@ under a `[dev]` line:
 | `WWHD_CORE45=0` | The shader compiler's use of cores 4 and 5. |
 | `WWHD_DK_WORKER_SYNC=0` | The start-up wait for the shader compiler (the start-up crash can come back). |
 | `WWHD_QUIT_LOADER=0` | The return to hbmenu (Quit closes the game instead). |
-| `WWHD_SHADOW_RSYNC=0` | The shadow flicker fix's wait off everywhere, Beedle's shop included (the flicker comes back there). Without the line it is on in Beedle's shop, the submarines, below deck on Tetra's ship and the Islet of Steel only. |
-| `WWHD_SHADOW_RSYNC=1` | That wait on everywhere, as before v0.2.0 (costs frame rate). |
+| `WWHD_SHADOW_RSYNC=0` | The shadow and light flicker fix's wait off everywhere (the flicker comes back). Without the line it is on everywhere (since v0.5.0). |
+| `WWHD_SHADOW_RSYNC=2` | That wait only in Beedle's shop, the submarines, below deck on Tetra's ship and the Islet of Steel, as in v0.2.0 to v0.4.0 (faster in heavy rooms docked at 120 fps; flicker elsewhere). |
 | `WWHD_SHADOW_SYNC=0` | The other half of the shadow flicker fix off. |
 | `WWHD_UBO_HANDOFF=0` | The poor-session fix off (poor sessions can come back). |
 | `WWHD_DK_ASYNC_COPY=1` | The vertex copy helper thread back on. |

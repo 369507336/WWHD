@@ -114,7 +114,7 @@ These go at the end of `sdmc:/switch/wwhd/settings.ini`, under a `[dev]` line. A
 | `WWHD_CORE45=0` | The shader compiler stays off cores 4 and 5. |
 | `WWHD_DK_WORKER_SYNC=0` | Start-up no longer waits for the shader compiler (the start-up crash can come back). |
 | `WWHD_QUIT_LOADER=0` | Quit closes the game instead of returning to hbmenu. |
-| `WWHD_SHADOW_RSYNC=0` | The shadow flicker fix's wait off everywhere (the flicker comes back in Beedle's shop). Without the line: on in Beedle's shop only. `=1`: on everywhere, as before v0.2.0. |
+| `WWHD_SHADOW_RSYNC=0` | The shadow flicker fix's wait off everywhere (the flicker comes back). Without the line: on everywhere (since v0.5.0). `=2`: Beedle's shop, the submarines, Tetra's ship below deck and the Islet of Steel only, as in v0.2.0 to v0.4.0. |
 | `WWHD_SHADOW_SYNC=0` | The other half of the shadow flicker fix off. |
 | `WWHD_UBO_HANDOFF=0` | The poor-session fix (update_ubo hand-over) off. |
 | `WWHD_DK_ASYNC_COPY=1` | The vertex copy helper thread back on (off by default on the Switch 2 since v0.2.0). |
