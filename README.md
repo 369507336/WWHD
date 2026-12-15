@@ -154,7 +154,7 @@ The full list, with the numbers: [CHANGELOG-WWHD.md](CHANGELOG-WWHD.md).
 
 - **A tap of Minus opens the map** (v0.4.0): the item menu opens straight on its MAP tab (the sea chart, or the
   dungeon map in a dungeon). + still opens the items, and holding Minus still opens the settings menu.
-- **ZL and ZR change tabs** in the + menu (v0.4.0): previous and next (Items, MAP, Bottles), wrapping round.
+- **ZL and ZR change tabs** in the + menu (v0.4.0): they switch between Items and MAP, wrapping round.
 - **The game pauses when the controller goes** (v0.4.0, on by default). With no full controller connected for a
   second (a single Joy-Con doesn't count), the game pauses, the sound goes quiet and the system's own controller
   screen opens; connect a controller and close it to carry on. Link doesn't react to the A (or L + R) you close it
