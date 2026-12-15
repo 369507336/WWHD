@@ -62,7 +62,7 @@ make one from your own game files.
 - **+ always opens on Items, and a tap of Minus always on the map**, whatever tab was used last. Before, after a
   Minus tap the next + opened on the map too.
 - **The Bottles tab is gone.** It only listed Tingle Bottles from other players, which came from Miiverse: none ever
-  wash up now, and its Settings were Miiverse's. ZL and ZR switch between Items and MAP, and the cursor stops at MAP.
+  wash up now, and its Settings were Miiverse's. ZL and ZR switch between Items and MAP, and the cursor no longer moves past MAP.
   The Tingle Bottle item is unchanged.
 - **Tingle's bottle lines** no longer promise what the port cannot do (Switch wording, English, French and Spanish):
   Tingle in the Windfall jail no longer offers to give your Tingle Bottles "a little extra oomph", and on Tingle
@@ -81,7 +81,7 @@ make one from your own game files.
   ships unticked.
 - **No letterbox when raising the Wind Waker.** With "Letterbox while targeting" unticked, the cinema bars started to
   come in while raising the baton and conducting, as they did for the item scenes fixed in v0.4.0. They now stay off.
-  What a song then does (the wind changing, the Ballad of Gales, the Command Melody) keeps its bars.
+  What a song then does (the Ballad of Gales, the Command Melody) keeps its bars.
 
 ### Changes tab
 
