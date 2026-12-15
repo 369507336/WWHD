@@ -6,16 +6,30 @@ changelog (ZeldaWWHDRecomp), kept as it comes with each upstream sync.
 Frame rates below were measured in handheld on one Switch 2, at 1080p with the 120 fps setting, unless a line says
 otherwise. Your numbers will differ by spot and by session.
 
-## Unreleased (quick-songs branch)
+## v0.5.1 (16 December 2026)
 
 ### Gameplay
 
 - **New: Quick songs** (Mods tab, Gameplay; **on by default**). Raise the Wind Waker and a list of the songs you have
-  learned appears, with each song's time signature and notes. Up and down (d-pad or left stick) choose, A plays the
-  song, B puts the Wind Waker away; "Conduct by hand" (or moving the right stick) closes the list. The song is
-  conducted for you through the game's own conducting, in its time signature and at the game's tempo, so the game
-  does everything it does after a song played by hand: the Wind's Requiem still asks for the wind's direction, the
-  Ballad of Gales still shows its warp map, and a song played where it has no effect still says so.
+  learned appears on the left, in the order the story teaches them, with each song's time signature and notes. Up
+  and down (d-pad or left stick) choose, A plays the song, B puts the Wind Waker away. The song is conducted for you
+  through the game's own conducting, in its time signature and at the game's tempo: the arrows light up one by one
+  as Link conducts, and the game does everything it does after a song played by hand. The Wind's Requiem still asks
+  for the wind's direction, the Ballad of Gales still shows its warp map, and a song played where it has no effect
+  still says so. Only songs your save has learned are listed (no list before the first one), and the song you played
+  last is highlighted next time. Pressing B while it conducts stops the song.
+  - **To conduct by hand:** choose "Conduct by hand" at the bottom of the list, or just move the right stick: the
+    list closes and the sticks conduct as before. To turn the list off altogether, untick Quick songs in the Mods
+    tab; conducting is then exactly the original game's.
+  - Keeps step at every frame rate setting (30, 40, 60 and 120 fps): it follows the game's own beat, not a clock.
+  - Listed in the Changes tab as a port default. The menu texts are in all six menu languages; the song names in
+    German, Italian and Portuguese have not yet been checked against a European copy of the game (corrections
+    welcome).
+
+### Notes
+
+- **README:** ZL and ZR switch between Items and MAP (the Bottles tab went in v0.5.0), and the setup steps now say to
+  hold Minus to open the settings menu (a tap of Minus opens the map).
 
 ## v0.5.0 (15 December 2026)
 

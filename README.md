@@ -24,24 +24,20 @@ here for anyone who'd like to try them and help test.
 > [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp). The recompiler, the runtime, the renderer
 > and the Switch 2 port are theirs; everything below is built on top of their work.
 
-## What's new in v0.5.0
+## What's new in v0.5.1
 
-- **Shadows and lights no longer flicker:** the fix that was on only in Beedle's shop and a few ship interiors is now
-  on everywhere. Docked at 120 fps on a 120 Hz TV, the heaviest rooms can drop from 90 to 60 fps.
-- **HD 2D art** (Video tab, Off / 2x / 4x): the HUD, menus, maps, icons, fonts and the title drawn from sharper
-  copies, same look, no frame-rate cost. **HD world textures (trial)** (Off by default): sharper ground, buildings,
-  characters and sea at 2x. HD packs aren't included with the port: a future update's setup can make one from your own
-  game files.
-- **Vibrance** (Picture tab): richer colours without clipping, 0% by default.
-- **Dropped items stay** (on by default): dropped rupees and hearts wait 30 seconds instead of 8 before they blink
-  and vanish, up to 30 at a time in an area.
-- **Item menu:** + always opens on Items and a Minus tap on the map; the Miiverse-only Bottles tab is gone, and
-  Tingle's bottle lines no longer promise what the port cannot do.
-- **Smoother at 60 and 120 fps:** fixes from upstream for the camera along walls, music fades, light changes, cut
-  trees, message box icons and culling at sea.
-- **No letterbox when raising the Wind Waker** with "Letterbox while targeting" unticked.
-- **Soft chest light** (Mods tab, off by default while it is still being worked on).
+- **Quick songs** (Mods tab, on by default): raise the Wind Waker and a list of the songs you have learned appears.
+  Choose one with up and down, press **A**, and Link conducts it for you in its time signature and at the game's
+  tempo; the game then does everything it does for a song played by hand (the wind's direction, the warp map, "nothing
+  happened" where a song has no effect). **B** puts the Wind Waker away, as before.
+- **Conducting by hand still works:** choose "Conduct by hand" at the bottom of the list, or just move the right
+  stick, and the list closes. Untick Quick songs in the Mods tab for the original conducting.
+- **README fixes:** ZL and ZR switch between Items and MAP, and the setup steps say to hold Minus for the settings
+  menu (a tap opens the map).
 
+v0.5.0 brought the shadow and light flicker fix everywhere, HD 2D art and HD world textures (with your own pack),
+Vibrance, Dropped items stay, + always on Items and a Minus tap on the map, the end of the Bottles tab, upstream's
+smoother 60 and 120 fps fixes and the Soft chest light (off by default).
 v0.4.0 brought the Changes tab, quitting with + and Minus held, the Finishing blow pause off by default, the Minus
 map tap and ZL / ZR tabs, the controller-lost pause, Switch wording and docked 120 fps stepping down to 90.
 v0.3.0 brought dynamic resolution by frame-rate tier, the Upscaler option (SGSR by default), 1080p as the default
@@ -189,6 +185,10 @@ The full list, with the numbers: [CHANGELOG-WWHD.md](CHANGELOG-WWHD.md).
 - **Switch wording** (Mods tab, on by default, v0.4.0): messages written for the Wii U GamePad, the Pro Controller
   and Miiverse say what works on this port (press + for the items and the map, touch in handheld, the gyro aiming
   setting, Miiverse has closed). English, French and Spanish; untick it to see the original texts.
+- **Quick songs** (Mods tab, on by default, v0.5.1): raising the Wind Waker lists the songs you have learned; up and
+  down choose, **A** plays one, conducted for you through the game's own conducting, and **B** puts the Wind Waker
+  away. "Conduct by hand" at the bottom of the list, or moving the right stick, closes the list so you conduct
+  yourself. Works at every frame rate setting.
 - **Camera distance** (Mods tab, off by default, v0.4.0): the normal camera up to twice as far from Link (1.0x to
   2.0x), with a maximum distance so big rooms keep their own camera. Sailing has its own slider, **Sailing
   distance** (1.0x to 2.5x, 1.0x by default), with its own maximum. It still comes in front of walls; targeting,
@@ -275,9 +275,10 @@ own from your own copy of the game.
 4. Copy the contents of `build\sd` to the root of your SD card (card reader or FTP). The game folder only needs
    copying once; after a rebuild, `switch/wwhd/wwhd.nro` is enough.
 5. On the Switch 2: hold **R** while starting your kaiHEN host title, then pick Wind Waker HD in hbmenu.
-6. On the first start, open the settings menu (**-**), and on the **Video** tab press **Prepare graphics** at the
-   top. The game visits every place once by itself (about 20 to 40 minutes, best docked) so that later play doesn't
-   stutter or show black shadows while the console builds its graphics.
+6. On the first start, hold **-** for half a second to open the settings menu (a tap of **-** opens the map), and
+   on the **Video** tab press **Prepare graphics** at the top. The game visits every place once by itself (about 20
+   to 40 minutes, best docked) so that later play doesn't stutter or show black shadows while the console builds its
+   graphics.
 
 If anything goes wrong during setup, everything it did is in `build\setup.log`: attach it to an Issue.
 
