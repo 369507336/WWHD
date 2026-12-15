@@ -6,7 +6,7 @@ changelog (ZeldaWWHDRecomp), kept as it comes with each upstream sync.
 Frame rates below were measured in handheld on one Switch 2, at 1080p with the 120 fps setting, unless a line says
 otherwise. Your numbers will differ by spot and by session.
 
-## v0.5.0 (date set at release)
+## v0.5.0 (15 December 2026)
 
 HD packs aren't included with the port: they are made from the game's own pictures. A future update's setup can
 make one from your own game files.
