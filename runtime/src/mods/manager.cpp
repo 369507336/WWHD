@@ -100,6 +100,11 @@ const Entry catalogue[] = {
     {"dropped-items-stay", "Dropped items stay", "Gameplay",  // (this fork) dropped_items.cpp
      "Dropped rupees, hearts and other items lie 30 seconds before they blink and vanish, instead of 8. At most 30 wait in an area; past that the oldest blink first. Items still sink in water and fall into lava or pits, and a scene change clears them.",
      "WWHD_MOD_DROPPED_ITEMS_STAY", dropped_items_stay, set_dropped_items_stay, false, true},
+    {"quick-songs", "Quick songs", "Gameplay",  // (this fork, 2026-12-16) quick_songs.cpp
+     "Raise the Wind Waker and a list of the songs you have learned appears: up and down choose, A plays the song, B "
+     "puts the Wind Waker away. The song is conducted for you in its time signature and at the game's tempo, so it "
+     "works where it works by hand. Conduct by hand closes the list.",
+     "WWHD_MOD_QUICK_SONGS", quick_songs, set_quick_songs, false, true},
     {"soft-chest-light", "Soft chest light", "Gameplay",  // (this fork, 2026-12-09) soft_chest_light.cpp
      "The light when a big chest opens is dimmer, wider and softer, and the scene darkens less; the sparkles carry the moment. Off shows the game's bright shaft.",
      "WWHD_MOD_SOFT_CHEST_LIGHT", soft_chest_light, set_soft_chest_light, false, false},  // (v0.5.0) off by default

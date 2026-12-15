@@ -123,6 +123,7 @@ HLE(vpad, VPADRead) {
         live = true;
     }
     if (!input::pro_controller()) mods::item_ring_pad(p, repeat);  // X / Y / R: tap, or hold for the item ring
+    if (!input::pro_controller()) mods::quick_songs_pad(p, repeat);  // (this fork) the Wind Waker's song list
     if (!input::pro_controller()) mods::context_touch_pad(p, repeat);  // touch play: items by tap, put-away, ZL latch
     if (!input::pro_controller()) mods::touch_talk_pad(p, repeat);  // talks, answers, shops by touch; hold to go on
     if (!input::pro_controller()) mods::guest_pad_filter(c, p, repeat);  // code mods: their touches and input filters

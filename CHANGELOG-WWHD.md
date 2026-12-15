@@ -6,6 +6,17 @@ changelog (ZeldaWWHDRecomp), kept as it comes with each upstream sync.
 Frame rates below were measured in handheld on one Switch 2, at 1080p with the 120 fps setting, unless a line says
 otherwise. Your numbers will differ by spot and by session.
 
+## Unreleased (quick-songs branch)
+
+### Gameplay
+
+- **New: Quick songs** (Mods tab, Gameplay; **on by default**). Raise the Wind Waker and a list of the songs you have
+  learned appears, with each song's time signature and notes. Up and down (d-pad or left stick) choose, A plays the
+  song, B puts the Wind Waker away; "Conduct by hand" (or moving the right stick) closes the list. The song is
+  conducted for you through the game's own conducting, in its time signature and at the game's tempo, so the game
+  does everything it does after a song played by hand: the Wind's Requiem still asks for the wind's direction, the
+  Ballad of Gales still shows its warp map, and a song played where it has no effect still says so.
+
 ## v0.5.0 (15 December 2026)
 
 HD packs aren't included with the port: they are made from the game's own pictures. A future update's setup can

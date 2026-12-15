@@ -73,6 +73,8 @@ tab):
 - **Dropped items stay** (`dropped-items-stay`, 2026-12-08): on. A dropped item lies 30 seconds instead of 8 before
   the game's own 2-second blink, and at most 30 wait in an area (the oldest blink first past that). Items placed in
   the level, keys, the water mode, lava and pits, and a scene change are the game's own as before.
+- **Quick songs** (`quick-songs`, 2026-12-16, branch quick-songs): on. Raising the Wind Waker lists the learned songs;
+  A plays one through the game's own conducting (mods/quick_songs.h). Nothing changes until the player presses A.
 
 Was an exception, now off by default:
 - **Soft chest light** (`soft-chest-light`, on 2026-12-09, off from v0.5.0): stays in the Mods tab, unticked. On the

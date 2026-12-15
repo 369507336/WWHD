@@ -34,6 +34,8 @@
 # Dropped items stay (mods/dropped_items.cpp): a dropped item's wait (30 s, not 8) and the cap of waiting items
 021800F0  # daItem_c::CreateInit: the wait the item starts with (+0x772, from the constants at 100121B0)
 0217E938  # daItem_c::checkItemDisappear: the items the game would time out, counted for the cap
+# Quick songs (mods/quick_songs.cpp): while a chosen song plays, its directions in place of the sticks
+025E162C  # mDoAud_getTactDirection: procTactWait's two stick reads (0243A3B0 the meter, 0243A3C0 the note)
 # Soft chest light (mods/soft_chest_light.cpp): the big chest's light shaft, darkening and particles
 024B54F8  # daTbox_c::execute: the flash model's base scale (after it), the shaft curve's fade-in
 @024B4C88 # effectShapeSet, before ext_brkInit: r5 the flash's colour anim (the shaft's alpha curve)

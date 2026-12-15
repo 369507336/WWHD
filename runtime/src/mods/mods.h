@@ -207,6 +207,14 @@ int item_button_names();         // item_ring::Names: 0 X Y R, 1 A1 A2 A3, 2 aut
 void set_item_button_names(int names);
 const char* item_button_name(int button);  // as the names are now: "X" or "A1" ...
 bool item_names_on_hud();                  // A1 A2 A3 now: the HUD's X, Y and R show them (button_glyphs.cpp)
+// ---- (this fork, 2026-12-16) Quick songs (quick_songs.cpp; rules in quick_songs.h): raising the Wind Waker lists the
+// learned songs; A plays one through the game's own conducting. On by default (AGENTS.md).
+bool quick_songs();
+void set_quick_songs(bool on);
+// the active controller's pad read, after the item ring: the list's up / down / A while it is open
+void quick_songs_pad(input::PadState& p, bool repeat);
+void quick_songs_service();  // frame boundary (interp.cpp): the list drawn
+void quick_songs_reset();    // a state load
 // ---- the context buttons on the touch controls (context_touch.cpp; rules in touch_play.h) ----
 // the active controller's pad read, after the item ring: items by tap, auto put-away, the ZL latch (touch play only)
 void context_touch_pad(input::PadState& p, bool repeat);

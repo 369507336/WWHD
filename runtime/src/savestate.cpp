@@ -537,6 +537,7 @@ bool do_save_fast(int slot, const std::string& destination, std::function<void(b
     mods::lock_on_reset();
     mods::quick_use_reset();
     mods::item_ring_reset();
+    mods::quick_songs_reset();
     mods::touch_talk_reset();
     mods::steer_reset();
     std::string busy, why;
@@ -660,6 +661,7 @@ bool do_save_streaming(int slot, const std::string& destination, std::function<v
     mods::lock_on_reset();
     mods::quick_use_reset();
     mods::item_ring_reset();
+    mods::quick_songs_reset();
     mods::touch_talk_reset();
     mods::steer_reset();
     std::string busy, why;
@@ -785,6 +787,7 @@ bool do_load(const std::shared_ptr<Snapshot>& s) {
     mods::fast_forward_reset();
     mods::quick_use_reset();
     mods::item_ring_reset();
+    mods::quick_songs_reset();
     mods::touch_talk_reset();
     mods::steer_reset();
     std::string busy, why;
@@ -1086,6 +1089,7 @@ float be_f32(const uint8_t* p) { return u32_as_f32((uint32_t)p[0] << 24 | (uint3
 bool capture_portable(Cpu* c, pstate::State& s, std::string& why) {
     mods::quick_use_reset();
     mods::item_ring_reset();
+    mods::quick_songs_reset();
     mods::touch_talk_reset();
     mods::steer_reset();
     bool retry;
@@ -1169,6 +1173,7 @@ void apply_hd_sections(Cpu* c, const pstate::State& s) {
 bool apply_portable(Cpu* c, const pstate::State& s, std::string& why, bool& retry) {
     mods::quick_use_reset();
     mods::item_ring_reset();
+    mods::quick_songs_reset();
     mods::touch_talk_reset();
     mods::steer_reset();
     if (mod_stages::missing(s.stage)) { why = "it was made in a mod stage that no installed package makes"; retry = false; return false; }
