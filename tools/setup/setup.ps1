@@ -43,6 +43,9 @@ Set-StrictMode -Version 1
 
 # The WWHD build tools: drako3d, libuam2rt and uam2, prebuilt from ouncebrew's sources (licences inside each zip).
 # No game files in them: only the Switch 2 graphics libraries and their shader compiler.
+# libuam2rt and uam2 need tools/setup/patches/uam2-invariant-position.patch (in uam2's source tree: git apply), until
+# uam2 has it: without it, `invariant gl_Position` has no effect on shaders compiled from SPIR-V, and surfaces drawn in
+# several passes flicker (runtime/src/gfx/deko/shader_files.h).
 $DepsRelease = 'https://github.com/Nazh-AU/WWHD/releases/download/build-tools-1'
 $Deps = @(
     @{ Name = 'drako3d-switch2-prebuilt.zip'

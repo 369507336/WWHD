@@ -2,9 +2,7 @@
 
 #include <uam2rt.h>
 
-#include <glslang/Public/ResourceLimits.h>
-#include <glslang/Public/ShaderLang.h>
-#include <glslang/SPIRV/GlslangToSpv.h>
+#include "uam2_spirv.h"
 
 #include <cstdlib>
 #include <mutex>
@@ -18,42 +16,14 @@ std::mutex glslangMutex;
 bool glslangReady = false;
 bool uam2Ready = false;
 
+// (local) the conversion itself is shared with the offline cache tool (uam2_spirv.h): the same SPIR-V either way
 bool to_spirv(Stage stage, const char* glsl, std::vector<uint32_t>* words, std::string* log) {
-    const EShLanguage lang = stage == Stage::Vertex     ? EShLangVertex
-                             : stage == Stage::Fragment ? EShLangFragment
-                             : stage == Stage::Geometry ? EShLangGeometry
-                             : stage == Stage::TessCtrl ? EShLangTessControl
-                             : stage == Stage::TessEval ? EShLangTessEvaluation
-                                                        : EShLangCompute;
     std::lock_guard lock(glslangMutex);
     if (!glslangReady) {
         *log = "glslang: not initialized";
         return false;
     }
-    glslang::TShader shader(lang);
-    shader.setStrings(&glsl, 1);
-    shader.setEnvInput(glslang::EShSourceGlsl, lang, glslang::EShClientVulkan, 100);
-    shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_0);
-    shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_0);
-    const EShMessages messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules);
-    if (!shader.parse(GetDefaultResources(), 460, false, messages)) {
-        *log = std::string("glslang: ") + shader.getInfoLog() + shader.getInfoDebugLog();
-        return false;
-    }
-    glslang::TProgram program;
-    program.addShader(&shader);
-    if (!program.link(messages)) {
-        *log = std::string("glslang: ") + program.getInfoLog();
-        return false;
-    }
-    glslang::SpvOptions options;
-    options.disableOptimizer = true;
-    glslang::GlslangToSpv(*program.getIntermediate(lang), *words, &options);
-    if (words->empty()) {
-        *log = "glslang: no SPIR-V";
-        return false;
-    }
-    return true;
+    return glsl_to_spirv(stage, glsl, words, log);
 }
 }  // namespace
 

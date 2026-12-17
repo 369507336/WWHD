@@ -1,0 +1,17 @@
+diff --git a/source/compile.c b/source/compile.c
+index df789c8..6a0e6dc 100644
+--- a/source/compile.c
++++ b/source/compile.c
+@@ -221,6 +221,12 @@ bool uam2_compile_spirv(const uint32_t* words, size_t num_words, enum uam2_stage
+ 	nir_gather_clip_cull_distance_sizes_from_vars(nir);
+ 	NIR_PASS(_, nir, nir_merge_clip_cull_distance_vars);
+ 
++	// As vk_spirv_to_nir ends: the math feeding an invariant output (invariant gl_Position) made exact.
++	// glslang decorates only `precise` math NoContraction, so without this NAK fuses multiply-adds
++	// depending on the rest of each shader, and two programs drawing the same mesh in several passes
++	// round its positions differently (depth flicker under a less-or-equal test).
++	NIR_PASS(_, nir, nir_propagate_invariant, false);
++
+ 	const nir_opt_access_options access_opts = { .is_vulkan = true };
+ 	NIR_PASS(_, nir, nir_opt_access, &access_opts);
+ 

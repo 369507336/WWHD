@@ -1,4 +1,5 @@
 #include "uam_api.h"
+#include "uam2_spirv.h"  // (local) the console's GLSL -> SPIR-V, shared
 
 #include <fcntl.h>
 #include <spawn.h>
@@ -12,7 +13,9 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <string>
+#include <vector>
 
 extern char** environ;
 
@@ -51,17 +54,39 @@ std::string temp_file(const char* suffix) {
 
 }  // namespace
 
+// (local) The console compiles a shader as GLSL -> SPIR-V (glslang) -> libuam2rt (platform/uam2rt_switch2.cpp); this
+// tool does the same with the same conversion (uam2_spirv.h) and the uam2 CLI on the SPIR-V, which runs the same
+// compile code as libuam2rt. Compiled from GLSL instead (uam2's own GLSL front end), a program could round a vertex
+// differently from the console's compile of another program drawing the same mesh (depth flicker).
+std::mutex g_glslang;
+bool g_glslang_ready = false;
+
 void init(bool) {
     struct stat st;
     if (stat(exe().c_str(), &st) != 0 || !(st.st_mode & S_IXUSR))
         fprintf(stderr, "dksh_cache: uam2 not found at %s\n", exe().c_str());
+    std::lock_guard lock(g_glslang);
+    if (!g_glslang_ready) g_glslang_ready = glslang::InitializeProcess();
 }
 void set_dual_issue(bool) {}
-void shutdown() {}
+void shutdown() {
+    std::lock_guard lock(g_glslang);
+    if (g_glslang_ready) glslang::FinalizeProcess();
+    g_glslang_ready = false;
+}
 
 Result compile(Stage stage, const char* glsl) {
     Result r;
-    const std::string in = temp_file(".glsl"), out = temp_file(".dksh"), log = temp_file(".log");
+    std::vector<uint32_t> words;
+    {
+        std::lock_guard lock(g_glslang);
+        if (!g_glslang_ready) {
+            r.log = "glslang: not initialized";
+            return r;
+        }
+        if (!glsl_to_spirv(stage, glsl, &words, &r.log)) return r;
+    }
+    const std::string in = temp_file(".spv"), out = temp_file(".dksh"), log = temp_file(".log");
     if (in.empty() || out.empty() || log.empty()) {
         r.log = std::string("cannot create a temporary file: ") + strerror(errno);
         for (const std::string* p : {&in, &out, &log})
@@ -70,7 +95,7 @@ Result compile(Stage stage, const char* glsl) {
     }
     {
         std::ofstream f(in, std::ios::binary);
-        f << glsl;
+        f.write(reinterpret_cast<const char*>(words.data()), std::streamsize(words.size() * 4));  // (uam2: SPIR-V by its magic)
     }
     const std::string bin = exe();
     const char* argv[] = {bin.c_str(), "-s", stage_name(stage), "-o", out.c_str(), in.c_str(), nullptr};

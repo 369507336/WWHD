@@ -34,6 +34,14 @@
 
 using namespace gfxdk;
 
+// (local) the dialect the console converts to before compiling (shaders_dk.cpp): Switch 2 compiles through glslang
+// (Vulkan GLSL, uam2_api.cpp), Switch 1 through uam's GL front end
+#ifdef WWHD_DKSH_UAM2
+constexpr DekoGlsl kDialect = DekoGlsl::Vulkan;
+#else
+constexpr DekoGlsl kDialect = DekoGlsl::Gl;
+#endif
+
 namespace {
 std::vector<uint8_t> read_file(const char* path) {
     std::ifstream f(path, std::ios::binary);
@@ -91,7 +99,7 @@ int stress(const char* in, int threads, size_t limit) {
     auto compile_one = [&](size_t i) {
         const Wgs1Source& s = src[i];
         ConvertedBindings b;
-        const std::string glsl = glsl_to_deko(s.glsl, s.vertex, &b);
+        const std::string glsl = glsl_to_deko(s.glsl, s.vertex, &b, kDialect);
         if (glsl.empty()) return std::vector<uint8_t>{0xFF};  // (a conversion failure: a marker no DKSH equals)
         uam::Result res = uam::compile(s.vertex ? uam::Stage::Vertex : uam::Stage::Fragment, glsl.c_str());
         return res.ok ? std::move(res.dksh) : std::vector<uint8_t>{0xFE};
@@ -151,7 +159,7 @@ int build(const char* in, const char* out, double maxMiB = 0) {
         r.glslHash = s.hash;
         vs += s.vertex;
         ConvertedBindings b;
-        const std::string glsl = glsl_to_deko(s.glsl, s.vertex, &b);
+        const std::string glsl = glsl_to_deko(s.glsl, s.vertex, &b, kDialect);
         if (glsl.empty()) {
             convertFail++;
             auto& f = failures["glsl_to_deko: " + b.error];

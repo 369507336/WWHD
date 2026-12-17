@@ -42,7 +42,10 @@ constexpr size_t kWdk1RecordHeaderSize = 1 + 8 + 2 * kMaxVkBinding + 4 + 4;
 // the compiler's identity: uam's version, our patch set (runtime/third_party/uam/PATCHES.md) and
 // glsl_to_deko's revision (kConvertRevision); bump the strings when any of them changes the DKSH bytes
 #if defined(__SWITCH2__) || defined(WWHD_DKSH_UAM2)
-constexpr char kDkshCompilerName[] = "uam2";
+// (local) "+ invariant": uam2 with nir_propagate_invariant on its SPIR-V route, and every shader compiled from SPIR-V
+// (uam2_spirv.h); caches made before that may round a mesh's vertices differently between passes (depth flicker), so
+// they are dropped (the console's local one starts again)
+constexpr char kDkshCompilerName[] = "uam2 + invariant";
 #else
 constexpr char kDkshCompilerName[] = "uam 1.1.0 (devkitPro/uam 5a5afc2) + wwhd patches 1-8";
 #endif
